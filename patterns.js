@@ -476,6 +476,8 @@ function startPatternPractice(items, rule) {
     if (practice) return; // couldn't save (too many saved tests): keep it
   }
   practice = null;
+  // Counts towards the practice set picked on Stats, where the button is
+  setPracticeBee(pickedPracticeSet("statsSetFilter"));
   switchTab("practice");
   startPractice(items, "pattern", `Pattern: ${rule.lang} ${commonLetters(rule)}`);
 }

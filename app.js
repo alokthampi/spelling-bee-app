@@ -125,6 +125,9 @@ let progressData = null;
 let progressFromCache = false;
 // Saved tests still in the original document: discarding one must remove it there too
 let legacySavedTestIds = new Set();
+// Which document holds each practice session, { part: [sessions] } (null = the
+// original document), so Start over can rewrite just the lists it changes
+let sessionDocs = new Map();
 
 async function progressRefs() {
   const fs = await import(FIRESTORE_URL);
@@ -163,6 +166,12 @@ async function fetchProgressDoc(fromServer = false) {
   }
   const legacyData = legacySnap.exists() ? legacySnap.data() : null;
   legacySavedTestIds = new Set(Object.keys(legacyData?.[SAVED_TESTS_KEY] || {}));
+  sessionDocs = new Map();
+  if (Array.isArray(legacyData?.[SESSIONS_KEY])) sessionDocs.set(null, legacyData[SESSIONS_KEY].slice());
+  partsSnap.docs.forEach(snap => {
+    const list = snap.data()[SESSIONS_KEY];
+    if (Array.isArray(list)) sessionDocs.set(snap.id.slice(PART_PREFIX.length), list.slice());
+  });
   progressData = assembleProgress(legacyData, partsSnap.docs.map(snap => [snap.id, snap.data()]));
   if (!progressFromCache) recoverLocalOnlySavedTests(progressData);
   applyUnsentSavedTests(progressData);
@@ -197,11 +206,16 @@ let unsavedBannerTimer = null;
 const UNSAVED_BANNER_DELAY_MS = 4000;
 
 async function writeProgressPart(part, data) {
+  return writeProgressDoc(part ? PART_PREFIX + part : USER_ID, data);
+}
+
+// Any document in "progress" by its full id (saved results use their own ids)
+async function writeProgressDoc(docId, data) {
   const { doc, setDoc } = await import(FIRESTORE_URL);
   unconfirmedWrites++;
   updateUnsavedBanner();
   try {
-    await setDoc(doc(window.db, "progress", part ? PART_PREFIX + part : USER_ID), data, { merge: true });
+    await setDoc(doc(window.db, "progress", docId), data, { merge: true });
   } catch (err) {
     // Rejected by the server (not a network drop, which just waits): this save
     // is gone for good, so say so instead of failing silently
@@ -270,15 +284,46 @@ function saveWord(item, fields) {
 }
 
 async function savePracticeSession(session) {
+  return addPracticeSessions([session]);
+}
+
+// Several sessions at once (restoring saved results), one write per month
+async function addPracticeSessions(sessions) {
+  if (!sessions.length) return;
   if (progressData) {
-    progressData[SESSIONS_KEY] = [...(progressData[SESSIONS_KEY] || []), session];
+    progressData[SESSIONS_KEY] = [...(progressData[SESSIONS_KEY] || []), ...sessions]
+      .sort((a, b) => String(a.at || a.startedAt || "").localeCompare(String(b.at || b.startedAt || "")));
   }
+  const byPart = new Map();
+  sessions.forEach(s => {
+    const part = `sessions_${monthOf(s.at || s.startedAt)}`;
+    byPart.set(part, [...(byPart.get(part) || []), s]);
+  });
+  byPart.forEach((list, part) => sessionDocs.set(part, [...(sessionDocs.get(part) || []), ...list]));
   if (!window.db) return;
   try {
     const { arrayUnion } = await import(FIRESTORE_URL);
-    await writeProgressPart(`sessions_${monthOf(session.at || session.startedAt)}`, { [SESSIONS_KEY]: arrayUnion(session) });
+    await Promise.all([...byPart].map(([part, list]) =>
+      writeProgressPart(part, { [SESSIONS_KEY]: arrayUnion(...list) })));
   } catch (err) {
     console.warn("Could not save practice session:", err);
+  }
+}
+
+// Removes every session `drop` picks, rewriting only the lists that change
+async function removePracticeSessions(drop) {
+  if (progressData) progressData[SESSIONS_KEY] = practiceSessions().filter(s => !drop(s));
+  const writes = [];
+  sessionDocs.forEach((list, part) => {
+    const kept = list.filter(s => !drop(s));
+    if (kept.length === list.length) return;
+    sessionDocs.set(part, kept);
+    if (window.db) writes.push(writeProgressPart(part, { [SESSIONS_KEY]: kept }));
+  });
+  try {
+    await Promise.all(writes);
+  } catch (err) {
+    console.warn("Could not remove practice sessions:", err);
   }
 }
 
@@ -403,25 +448,6 @@ async function saveSitting(id, sitting) {
   }
 }
 
-async function resetCloudProgress() {
-  try {
-    localStorage.removeItem(SAVED_TESTS_LOCAL);
-    localStorage.removeItem(SAVED_TESTS_UNSENT);
-  } catch {}
-  if (progressData) progressData = {};
-  legacySavedTestIds = new Set();
-  if (!window.db) return;
-  // Every slice and the original document
-  const { fs, legacy, parts } = await progressRefs();
-  const snap = await fs.getDocs(parts);
-  const refs = [legacy, ...snap.docs.map(d => d.ref)];
-  for (let i = 0; i < refs.length; i += 400) { // a batch takes at most 500 writes
-    const batch = fs.writeBatch(window.db);
-    refs.slice(i, i + 400).forEach(ref => batch.delete(ref));
-    await batch.commit();
-  }
-}
-
 /* ---------------------------
    Load words
 --------------------------- */
@@ -478,6 +504,125 @@ function applySavedProgress(item, saved) {
   item.correctionNote = obj.correctionNote || "";
   item.imageHidden = obj.imageHidden === true;
   item.practice = { ...emptyPractice(), ...(obj.practice || {}) };
+  item.bees = savedBees(obj.bees);
+}
+
+/* Practice sets: which results a practice test counts towards, picked in the
+   "Practice set" dropdown on the Practice and Stats tabs. Regional is the main
+   result set (the word's `practice` record) and gets every attempt. School and
+   Class also keep their own record, saved with the word as
+   { bees: { school: practice, class: practice } }, which only gets the attempts
+   made while that set was picked. */
+const MAIN_PRACTICE_SET = "regional";
+const PRACTICE_SETS = { regional: "Regional", school: "School", class: "Class" };
+let learningPracticeSet = MAIN_PRACTICE_SET;
+
+// Unknown or old values ("main", or none on tests from before sets) are Regional
+function practiceSetOf(value) {
+  return PRACTICE_SETS[value] && value !== "main" ? value : MAIN_PRACTICE_SET;
+}
+
+function practiceSetName(set) {
+  return PRACTICE_SETS[practiceSetOf(set)];
+}
+
+// The word's results for one practice set
+function practiceRecord(w, set) {
+  set = practiceSetOf(set);
+  if (set === MAIN_PRACTICE_SET) return w.practice;
+  return (w.bees && w.bees[set]) || emptyPractice();
+}
+
+/* Replaces one practice set's record on many words (Start over, restoring saved
+   results). `recordFor(word)` gives the new record, or null to clear it.
+   One write per progress slice. Firestore merges maps key by key, so keys the
+   old record had and the new one hasn't are deleted explicitly.
+   Clearing Regional leaves Learning as it was: a word that was practised but
+   never opened on the Learning card counts as completed there, so it's marked
+   completed (on the day of its first attempt) before its record goes. */
+async function replacePracticeRecords(set, items, recordFor) {
+  set = practiceSetOf(set);
+  const { deleteField } = window.db ? await import(FIRESTORE_URL) : { deleteField: () => null };
+  const withDeletes = (next, old) => {
+    const out = { ...next };
+    Object.keys(old || {}).forEach(key => { if (!(key in next)) out[key] = deleteField(); });
+    return out;
+  };
+  const payloads = new Map();
+  items.forEach(item => {
+    const old = practiceRecord(item, set);
+    const saved = recordFor(item);
+    const next = saved ? { ...emptyPractice(), ...JSON.parse(JSON.stringify(saved)) } : null;
+    const memory = {}; // what progressData keeps for this word
+    const fields = {};  // what's sent
+    if (set === MAIN_PRACTICE_SET) {
+      if (!item.covered && old.attempts > 0 && !(next && next.attempts)) {
+        // Noon of that day, so it reads back as the same day in any time zone
+        const first = (old.days || []).length ? new Date((Math.min(...old.days) + 0.5) * DAY_MS).toISOString() : old.lastAt;
+        item.covered = true;
+        item.coveredAt = first || new Date().toISOString();
+        memory.covered = fields.covered = true;
+        memory.coveredAt = fields.coveredAt = item.coveredAt;
+      }
+      item.practice = next || emptyPractice();
+      memory.practice = { ...item.practice };
+      fields.practice = withDeletes(item.practice, old);
+    } else {
+      item.bees = { ...(item.bees || {}) };
+      if (next) item.bees[set] = next;
+      else delete item.bees[set];
+      memory.bees = JSON.parse(JSON.stringify(item.bees));
+      fields.bees = { [set]: next ? withDeletes(next, old) : deleteField() };
+    }
+    item._touched = true;
+    if (progressData) {
+      const scoped = progressData[item._scope] || (progressData[item._scope] = {});
+      scoped[item.word] = { ...(isPlainMap(scoped[item.word]) ? scoped[item.word] : {}), ...memory };
+    }
+    const part = letterPart(item._scope, item.word);
+    const payload = payloads.get(part) || {};
+    (payload[item._scope] || (payload[item._scope] = {}))[item.word] = fields;
+    payloads.set(part, payload);
+  });
+  if (!window.db) return;
+  try {
+    await Promise.all([...payloads].map(([part, payload]) => writeProgressPart(part, payload)));
+  } catch (err) {
+    console.warn("Could not save practice results:", err);
+  }
+}
+
+// The radio picked in a Practice set dropdown
+function pickedPracticeSet(id) {
+  return practiceSetOf(document.querySelector(`#${id} input[type="radio"]:checked`)?.value);
+}
+
+function setPracticeSetDropdown(id, set) {
+  const container = document.getElementById(id);
+  container.querySelectorAll('input[type="radio"]').forEach(input => (input.checked = input.value === set));
+  container.querySelector("summary").textContent = practiceSetName(set);
+}
+
+// Single choice, so the dropdown closes once one is picked
+function wirePracticeSetDropdown(id, onChange) {
+  const container = document.getElementById(id);
+  container.querySelectorAll('input[type="radio"]').forEach(input => {
+    input.addEventListener("change", () => {
+      container.querySelector("summary").textContent = practiceSetName(input.value);
+      container.open = false;
+      onChange(input.value);
+    });
+  });
+}
+
+function savedBees(saved) {
+  const bees = {};
+  if (isPlainMap(saved)) {
+    Object.entries(saved).forEach(([bee, p]) => {
+      if (isPlainMap(p)) bees[bee] = { ...emptyPractice(), ...p };
+    });
+  }
+  return bees;
 }
 
 function applyProgressToWords(data) {
@@ -508,7 +653,8 @@ async function loadWords() {
         markedForCorrection: false,
         correctionNote: "",
         imageHidden: false,
-        practice: emptyPractice()
+        practice: emptyPractice(),
+        bees: {}
       }));
     })
   ]);
@@ -585,9 +731,10 @@ function practiceStatus(item) {
 // Every word is in exactly one of these: "everWrong" = wrong in any attempt,
 // even if right since; "alwaysRight" = practiced and never wrong; "pending" =
 // never practiced
-function practiceGroup(item) {
-  if (item.practice.wrong > 0) return "everWrong";
-  return item.practice.attempts > 0 ? "alwaysRight" : "pending";
+function practiceGroup(item, set = MAIN_PRACTICE_SET) {
+  const record = practiceRecord(item, set);
+  if (record.wrong > 0) return "everWrong";
+  return record.attempts > 0 ? "alwaysRight" : "pending";
 }
 
 /* ---------------------------
@@ -606,6 +753,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   wireFilterSelect("resultFilter", applyFilter);
+  wirePracticeSetDropdown("statsSetFilter", renderStats);
   wireFilterSelect("originFilter", applyFilter);
 
   // Default filters: this browser's copy now; the saved ones once progress loads.
@@ -814,21 +962,30 @@ function switchTab(tab) {
   stopAllAudio();
   if (leaving === "practice" && tab !== "practice" && typeof leavePractice === "function") leavePractice();
   if (tab === "learning") startLearnClock();
-  if (tab === "stats") renderStats();
+  if (tab === "stats") {
+    // Opens on the practice set picked on the Practice tab (practice.js);
+    // the dropdown on Stats can still switch to another one from there
+    if (typeof practiceBee !== "undefined") setPracticeSetDropdown("statsSetFilter", practiceBee);
+    renderStats();
+  }
   if (tab === "roots" && typeof renderRootsTab === "function") renderRootsTab();
   if (tab === "practice" && typeof openPractice === "function") openPractice();
 }
 
 // Opening Learning from a Stats tile or word shows exactly those words:
 // any Origin pick there would hide some of them
-function showFilteredResults(filter) {
+function showFilteredResults(filter, practiceSet = MAIN_PRACTICE_SET) {
+  learningPracticeSet = practiceSet;
   setFilterSelect("resultFilter", [filter]);
   setFilterSelect("originFilter", []);
   switchTab("learning");
   applyFilter();
+  const panel = openLearningWordList();
+  if (panel) panel.scrollTop = 0;
 }
 
 function showWordInLearning(word) {
+  learningPracticeSet = MAIN_PRACTICE_SET;
   setFilterSelect("resultFilter", []);
   setFilterSelect("originFilter", []);
   document.getElementById("searchInput").value = word;
@@ -924,12 +1081,16 @@ function filterSelectValues(id) {
 
 function updateFilterSelectSummary(id) {
   const container = document.getElementById(id);
-  const names = Array.from(container.querySelectorAll('input[type="checkbox"]:checked'))
-    .filter(input => input.value !== "all")
-    .map(optionText);
-  container.querySelector(".summary-text").textContent = !names.length
+  const selected = Array.from(container.querySelectorAll('input[type="checkbox"]:checked'))
+    .filter(input => input.value !== "all");
+  const names = selected.map(optionText);
+  const summary = !names.length
     ? container.dataset.allText
     : names.length <= 2 ? names.join(", ") : `${names.slice(0, 2).join(", ")} +${names.length - 2}`;
+  const showSet = id === "resultFilter" && learningPracticeSet !== MAIN_PRACTICE_SET &&
+    selected.some(input => input.value.startsWith("practice-"));
+  container.querySelector(".summary-text").textContent = showSet
+    ? `${summary} · ${practiceSetName(learningPracticeSet)}` : summary;
   updateDefaultButtons();
 }
 
@@ -1107,6 +1268,7 @@ function makeDefault(group, id) {
 }
 
 function clearLearningFilters() {
+  learningPracticeSet = MAIN_PRACTICE_SET;
   resetFilterDropdowns(LEARNING_DROPDOWNS);
   document.getElementById("searchInput").value = "";
   window.selectedLetters.clear();
@@ -1115,6 +1277,7 @@ function clearLearningFilters() {
 
 function updateClearLearningButton() {
   document.getElementById("clearLearningFilters").disabled =
+    learningPracticeSet === MAIN_PRACTICE_SET &&
     filterDropdownsAtDefault(LEARNING_DROPDOWNS) &&
     !document.getElementById("searchInput").value.trim() &&
     !window.selectedLetters.size;
@@ -1148,9 +1311,9 @@ function matchesResultFilter(w, filter) {
   switch (filter) {
     case "completed": return isCompleted(w);
     case "not-started": return !isCompleted(w);
-    case "practice-ever-wrong": return practiceGroup(w) === "everWrong";
-    case "practice-always-right": return practiceGroup(w) === "alwaysRight";
-    case "practice-pending": return practiceGroup(w) === "pending";
+    case "practice-ever-wrong": return practiceGroup(w, learningPracticeSet) === "everWrong";
+    case "practice-always-right": return practiceGroup(w, learningPracticeSet) === "alwaysRight";
+    case "practice-pending": return practiceGroup(w, learningPracticeSet) === "pending";
     case "correction": return w.markedForCorrection;
     default: return true;
   }
@@ -1298,7 +1461,8 @@ function applyFilter() {
   renderLearningLetters(pool);
   if (filterSelectValues(LEARNING_FILTERS.results).includes("practice-ever-wrong")) {
     // Most misspelled first, even while Shuffle is on; ties keep their usual order
-    filteredWords.sort((a, b) => b.practice.wrong - a.practice.wrong);
+    filteredWords.sort((a, b) =>
+      practiceRecord(b, learningPracticeSet).wrong - practiceRecord(a, learningPracticeSet).wrong);
   } else if (shuffleRanks) {
     filteredWords.sort((a, b) => (shuffleRanks.get(wordKey(a)) ?? 0) - (shuffleRanks.get(wordKey(b)) ?? 0));
   }
@@ -1402,7 +1566,7 @@ function renderWordList() {
     }
     div.appendChild(label);
 
-    const p = item.practice;
+    const p = practiceRecord(item, learningPracticeSet);
     if (p.attempts) {
       const badge = document.createElement("span");
       badge.className = "wi-badge";
@@ -1415,7 +1579,7 @@ function renderWordList() {
       div.classList.add("active");
     }
     // Practice results win over "completed"; a wrong latest attempt shows red
-    const status = practiceStatus(item);
+    const status = p.last;
     if (status === "wrong") div.classList.add("wrong");
     else if (status === "correct") div.classList.add("correct");
     else if (isCompleted(item)) div.classList.add("covered");
@@ -1449,15 +1613,20 @@ function stepWord(delta) {
   scrollActiveWordIntoView();
 }
 
-// After adding a letter: open the word list (if collapsed on a phone), show
-// that letter's first word in the card (without reading it out), and scroll the list to it
-function showLetterInWordList(letter) {
+function openLearningWordList() {
   const panel = document.querySelector("#learningTab .word-list");
   if (!panel) return;
   if (panel.classList.contains("collapsed")) {
     panel.classList.remove("collapsed");
     panel.querySelector(".collapse-toggle")?.setAttribute("aria-expanded", "true");
   }
+  return panel;
+}
+
+// Show that letter's first word without reading it out and scroll the list to it.
+function showLetterInWordList(letter) {
+  const panel = openLearningWordList();
+  if (!panel) return;
   const index = filteredWords.findIndex(w => firstLetter(w.word) === letter);
   if (index >= 0) selectWord(index, false);
   const row = document.querySelectorAll("#wordList .word-item")[index];
@@ -1922,7 +2091,7 @@ function renderWordCardStatus() {
   history.appendChild(renderAttemptHistory(p));
 }
 
-// "3 attempts  latest ✗ ✗ ✓": every attempt, newest on the far left
+// Group attempts by their recorded day, newest first.
 function renderAttemptHistory(p) {
   const strip = document.createElement("div");
   strip.className = "history-strip";
@@ -1932,24 +2101,37 @@ function renderAttemptHistory(p) {
   count.textContent = `${p.attempts} attempt${p.attempts === 1 ? "" : "s"}`;
   strip.appendChild(count);
 
-  const latest = document.createElement("span");
-  latest.className = "history-latest";
-  latest.textContent = "latest";
-  strip.appendChild(latest);
-
   // Attempts saved before history was kept only have their last result
   const recorded = p.history || (p.last ? p.last.charAt(0) : "");
   const attempts = [...recorded].reverse();
+  const days = p.days || [];
+  const lastAt = p.lastAt ? new Date(p.lastAt) : null;
+  const latestDay = lastAt && !isNaN(lastAt) ? dayNumber(lastAt) : null;
+  let group;
+  let groupDay;
+  let dateLabel;
   attempts.forEach((result, i) => {
+    // Stored days align with the newest results, even when the older dates are missing.
+    const day = days[days.length - 1 - i] ?? (i === 0 ? latestDay : null);
+    if (!group || groupDay !== day) {
+      groupDay = day;
+      dateLabel = day === null ? "Date unavailable" : dayLabel(day, { year: "numeric", month: "short", day: "numeric" });
+      group = document.createElement("span");
+      group.className = "history-day";
+      const date = document.createElement("span");
+      date.className = "history-date";
+      date.textContent = dateLabel;
+      group.appendChild(date);
+      strip.appendChild(group);
+    }
     const mark = document.createElement("span");
     const correct = result === "c";
     mark.className = `history-mark ${correct ? "correct" : "wrong"}${i === 0 ? " latest" : ""}`;
     mark.textContent = correct ? "✓" : "✗";
-    const number = attempts.length - i; // attempt number, counting from the first
-    mark.title = `Attempt ${number}: ${correct ? "correct" : "wrong"}` +
-      (i === 0 && p.lastAt ? ` · ${formatSessionDate(p.lastAt)}` : "");
+    const detail = i === 0 && latestDay !== null ? formatSessionDate(p.lastAt) : dateLabel;
+    mark.title = `Attempt ${p.attempts - i}: ${correct ? "correct" : "wrong"} · ${detail}`;
     mark.setAttribute("aria-label", mark.title);
-    strip.appendChild(mark);
+    group.appendChild(mark);
   });
 
   const untracked = p.attempts - recorded.length;
@@ -2165,6 +2347,7 @@ function formatSessionFilters(session) {
     letters = letterPart ? letterPart.split(", ") : [];
   }
   return [
+    practiceSetOf(session.bee) !== MAIN_PRACTICE_SET ? `${practiceSetName(session.bee)} practice` : "",
     scope || "",
     difficulty || "",
     session.results || "",
@@ -2248,6 +2431,14 @@ function renderStats() {
 
   renderStatsLetters();
   const scopeWords = statsWords();
+  // Practice figures come from the picked practice set. School and Class are
+  // read through copies of the words that carry that set's record as
+  // `practice`; Learning figures always use the words themselves.
+  const statsSet = pickedPracticeSet("statsSetFilter");
+  const practiceWords = statsSet === MAIN_PRACTICE_SET
+    ? scopeWords
+    : scopeWords.map(w => ({ ...w, practice: practiceRecord(w, statsSet) }));
+  const setLabel = statsSet === MAIN_PRACTICE_SET ? "" : ` · ${practiceSetName(statsSet)} practice`;
   const levels = ["one", "two", "three"];
   const scopeLabel = scopeNames("statsScopeFilter") || "No scope";
   const lettersLabel = statsLetters.size ? ` · Letters ${[...statsLetters].sort().join(", ")}` : "";
@@ -2272,7 +2463,7 @@ function renderStats() {
   }).join("");
 
   // ---- Practice ----
-  const pc = practiceCounts(scopeWords);
+  const pc = practiceCounts(practiceWords);
   const accuracy = pc.attempts ? Math.round((pc.correctAttempts / pc.attempts) * 100) : 0;
   const practiceSegments = c => [
     { count: c.alwaysRight, cls: "seg-correct", label: "Always right" },
@@ -2280,7 +2471,7 @@ function renderStats() {
     { count: c.pending, cls: "seg-empty", label: "Not attempted" }
   ];
   const practiceRows = levels.map(level => {
-    const c = practiceCounts(scopeWords.filter(w => w.difficulty === level));
+    const c = practiceCounts(practiceWords.filter(w => w.difficulty === level));
     if (!c.total) return "";
     return `
       <div class="mini-bar-row">
@@ -2292,7 +2483,7 @@ function renderStats() {
       </div>`;
   }).join("");
 
-  const missed = scopeWords
+  const missed = practiceWords
     .filter(w => w.practice.wrong > 0)
     .sort((a, b) => b.practice.wrong - a.practice.wrong || (a.practice.last === "wrong" ? -1 : 1))
     .slice(0, 10);
@@ -2305,9 +2496,11 @@ function renderStats() {
     : `<div class="stats-empty">No misspelled words yet.</div>`;
 
   const monthAgo = Date.now() - SESSIONS_MONTH_DAYS * DAY_MS;
+  // Only the picked set's tests: each set is started over on its own
+  const setSessions = practiceSessions().filter(s => practiceSetOf(s.bee) === statsSet);
   const sessions = sessionsView === "month"
-    ? practiceSessions().filter(s => new Date(s.at) >= monthAgo).reverse()
-    : practiceSessions().slice(-RECENT_SESSIONS).reverse();
+    ? setSessions.filter(s => new Date(s.at) >= monthAgo).reverse()
+    : setSessions.slice(-RECENT_SESSIONS).reverse();
   const sessionTotals = sessions.reduce((t, s) => ({ correct: t.correct + (s.correct || 0), wrong: t.wrong + (s.wrong || 0) }), { correct: 0, wrong: 0 });
   const sessionsSummary = sessionsView === "month" && sessions.length
     ? `<div class="session-summary">${sessions.length} test${sessions.length === 1 ? "" : "s"} · ${sessionTotals.correct} / ${sessionTotals.correct + sessionTotals.wrong} right · ${percent(sessionTotals.correct, sessionTotals.correct + sessionTotals.wrong)}</div>`
@@ -2332,8 +2525,8 @@ function renderStats() {
     : `<div class="stats-empty">${sessionsView === "month" ? `No tests in the past ${SESSIONS_MONTH_DAYS} days.` : "Finish a Practice test to see it here."}</div>`;
 
   container.innerHTML = `
-    <div class="stats-scope">${lc.total} words · ${escapeHtml(scopeLabel)} · ${escapeHtml(difficultySummary("statsDifficultyFilter"))}${escapeHtml(lettersLabel)}</div>
-    ${activitySectionHtml(scopeWords)}
+    <div class="stats-scope">${lc.total} words · ${escapeHtml(scopeLabel)} · ${escapeHtml(difficultySummary("statsDifficultyFilter"))}${escapeHtml(lettersLabel)}${escapeHtml(setLabel)}</div>
+    ${activitySectionHtml(practiceWords)}
 
     <div class="stats-columns">
       <section class="stats-col" aria-label="Learning">
@@ -2391,7 +2584,7 @@ function renderStats() {
           <h3>Most missed words</h3>
           <div class="missed-list">${missedHtml}</div>
         </div>
-        ${typeof patternStatsHtml === "function" ? patternStatsHtml(scopeWords) : ""}
+        ${typeof patternStatsHtml === "function" ? patternStatsHtml(practiceWords) : ""}
         <div class="stat-section">
           <div class="stat-section-head">
             <h3>Recent tests</h3>
@@ -2414,7 +2607,8 @@ function renderStats() {
   container.querySelectorAll(".stat-filter").forEach(tile => {
     const open = () => {
       copyStatsFiltersToLearning();
-      showFilteredResults(tile.dataset.filter);
+      const filter = tile.dataset.filter;
+      showFilteredResults(filter, filter.startsWith("practice-") ? statsSet : MAIN_PRACTICE_SET);
     };
     tile.addEventListener("click", open);
     tile.addEventListener("keydown", event => {
@@ -2955,60 +3149,6 @@ function wireActivity(container) {
     col.addEventListener("blur", () => (tip.hidden = true));
   });
 
-}
-
-/* ---------------------------
-   Reset
---------------------------- */
-async function confirmReset() {
-  if (!confirm("This will reset ALL progress — completed words, practice history and test results.\n\nContinue?")) return;
-  if (!confirm("Are you REALLY sure?")) return;
-  if (!confirm("Last chance: all progress will be permanently deleted. This cannot be undone.\n\nDelete everything?")) return;
-  await resetSelection();
-}
-
-async function resetSelection() {
-  learnClock = null;
-  learnSitting = null;
-  currentIndex = -1;
-  currentItem = null;
-  document.getElementById("correctionCheckbox").checked = false;
-  document.getElementById("correctionNote").value = "";
-  document.getElementById("correctionNote").hidden = true;
-
-  words.forEach(w => {
-    w.covered = false;
-    w.coveredAt = null;
-    w.markedForCorrection = false;
-    w.correctionNote = "";
-    w.practice = emptyPractice();
-  });
-
-  document.querySelectorAll("#difficultyFilter input").forEach(input => (input.checked = true));
-  updateMultiSelectSummary(document.getElementById("difficultyFilter"));
-  setFilterSelect("resultFilter", []);
-  setFilterSelect("originFilter", []);
-  document.getElementById("searchInput").value = "";
-
-  if (window.selectedLetters) window.selectedLetters.clear(); // buttons redraw in applyFilter
-
-  stopAllAudio();
-  showCardWord(null);
-  renderPronunciations(null);
-  renderSourceBadge("definitionSource", null);
-  renderSourceBadge("sentenceSource", null);
-  renderPicture(null);
-  renderCardTips(null);
-  renderWordCardStatus();
-  await resetCloudProgress();
-  // Hidden pictures and the default filters aren't progress: keep them after the reset
-  words.filter(w => w.imageHidden).forEach(w => saveWord(w, { imageHidden: true }));
-  Object.keys(FILTER_DEFAULTS).forEach(group => {
-    const values = savedDefault(group); // this browser's copy: the progress doc was just emptied
-    if (values) saveDefault(group, values);
-  });
-  applyFilter();
-  if (typeof onWordsLoaded === "function") onWordsLoaded();
 }
 
 /* ---------------------------
