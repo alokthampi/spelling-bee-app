@@ -5,11 +5,13 @@ import json
 import os
 from datetime import datetime, timedelta, timezone
 
-from progress_layout import (DOC_LIMIT_BYTES, PART_PREFIX, USER_ID, assemble_progress,
+from progress_layout import (DOC_LIMIT_BYTES, PART_PREFIX, RESULTS_PREFIX, USER_ID, assemble_progress,
                              doc_size, is_progress_doc)
 
 BACKUP_DIR = "backup_progress_2027"
 SNAPSHOT_PATTERN = "progress_nikku_snapshot_*.json"
+# Saved practice results from the Practice tab, all in one file, rewritten when they change
+SAVED_RESULTS_FILE = "saved_results_nikku.json"
 KEEP_DAYS = 7  # older snapshots are deleted (they stay in git history)
 WARN_AT = 0.7  # warn when any progress document passes 70% of Firestore's 1 MB limit
 
@@ -39,6 +41,24 @@ def prune_old_snapshots(backup_dir=BACKUP_DIR, keep_days=KEEP_DAYS, now=None):
     return removed
 
 
+def save_results_backup(results_docs, backup_dir=BACKUP_DIR):
+    """Every saved-results document as it is in Firestore ({doc id: data}). Only
+    rewritten when something changed, so git history keeps each version."""
+    os.makedirs(backup_dir, exist_ok=True)
+    path = os.path.join(backup_dir, SAVED_RESULTS_FILE)
+    previous = None
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            previous = json.load(f)
+    data = json.loads(json.dumps(dict(sorted(results_docs.items())), default=str))
+    if previous == data:
+        print(f"Saved results unchanged ({len(data)} documents)")
+        return
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
+    print(f"✅ Saved results backed up: {len(data)} documents in {path}")
+
+
 def main():
     # The Firebase admin key is stored in the FIREBASE_SERVICE_ACCOUNT GitHub
     # secret (the whole key JSON); the nightly GitHub Actions job passes it in.
@@ -51,8 +71,9 @@ def main():
     db = firestore.client()
 
     # Every progress document: the original one and its slices (see progress_layout.py)
-    docs = {snap.id: snap.to_dict() or {}
-            for snap in db.collection("progress").stream() if is_progress_doc(snap.id)}
+    all_docs = {snap.id: snap.to_dict() or {} for snap in db.collection("progress").stream()}
+    docs = {doc_id: d for doc_id, d in all_docs.items() if is_progress_doc(doc_id)}
+    save_results_backup({doc_id: d for doc_id, d in all_docs.items() if doc_id.startswith(RESULTS_PREFIX)})
     parts = {doc_id[len(PART_PREFIX):]: d for doc_id, d in docs.items() if doc_id != USER_ID}
 
     # Saved merged, in the same shape as the snapshots from before the split.

@@ -14,6 +14,73 @@ let practice = null;                // running/finished test: { entries, index, 
 const practiceLetters = new Set();  // first letters picked on the Practice tab
 let lockLifted = false;              // parent lifted the 50-word lock for the next test
 
+/* ---------------------------
+   Practice set (first dropdown): Regional, School or Class (PRACTICE_SETS,
+   app.js). Every answer goes into the word's main (Regional) record; with
+   School or Class picked it also goes into that set's own record, and the
+   groups, counts and letter colours come from that record, so each set's
+   practice is kept apart. Remembered across devices with the settings.
+--------------------------- */
+const PRACTICE_BEE_SETTING = "practiceBee";
+const PRACTICE_BEE_LOCAL = "spellingBeePracticeBee";
+let practiceBee = MAIN_PRACTICE_SET;
+
+// The picked set: progress doc (any device), else this browser, else Regional
+function loadPracticeBee() {
+  let set = progressData?.[SETTINGS_KEY]?.[PRACTICE_BEE_SETTING];
+  if (!set) {
+    try { set = localStorage.getItem(PRACTICE_BEE_LOCAL); } catch {}
+  }
+  set = practiceSetOf(set);
+  setPracticeSetDropdown("practiceSetFilter", set);
+  if (set === practiceBee) return; // only a change resets the ticks
+  practiceBee = set;
+  applyModeDefaults(set);
+  setPracticeSetDropdown("statsSetFilter", set); // Stats follows (app.js redraws it if open)
+}
+
+/* Which groups start ticked when a set is picked. School and Class come after
+   the Regional learning, so they start on Wrong + Not attempted. Regional
+   starts on the ticks in index.html (Completed in Learning + Wrong). */
+const SET_MODE_DEFAULTS = { school: ["wrong", "pending"], class: ["wrong", "pending"] };
+
+function applyModeDefaults(set) {
+  const picked = SET_MODE_DEFAULTS[set];
+  document.querySelectorAll('input[name="practiceMode"]').forEach(input => {
+    input.checked = picked ? picked.includes(input.value) : input.defaultChecked;
+  });
+}
+
+function setPracticeBee(set) {
+  set = practiceSetOf(set);
+  setPracticeSetDropdown("practiceSetFilter", set);
+  if (set === practiceBee) return;
+  practiceBee = set;
+  applyModeDefaults(set);
+  try { localStorage.setItem(PRACTICE_BEE_LOCAL, set); } catch {}
+  if (progressData) progressData[SETTINGS_KEY] = { ...(progressData[SETTINGS_KEY] || {}), [PRACTICE_BEE_SETTING]: set };
+  if (window.db) {
+    writeProgressPart("settings", { [SETTINGS_KEY]: { [PRACTICE_BEE_SETTING]: set } })
+      .catch(err => console.warn("Could not save the practice set:", err));
+  }
+}
+
+// The record the start screen works from, for the picked practice set
+function beeRecord(w, set = practiceBee) {
+  return practiceRecord(w, set);
+}
+
+// Same as practiceStatus / practiceGroup (app.js), for the picked bee
+function beeStatus(w) {
+  return beeRecord(w).last || "pending";
+}
+
+function beeGroup(w) {
+  const p = beeRecord(w);
+  if (p.wrong > 0) return "everWrong";
+  return p.attempts > 0 ? "alwaysRight" : "pending";
+}
+
 function practiceEl(id) {
   return document.getElementById(id);
 }
@@ -67,14 +134,18 @@ function selectedModes() {
 
 // Groups combine: a word is in the test if it's in any picked group.
 // "wrong" = wrong on the latest attempt. "alwaysRight" / "everWrong" /
-// "pending" are practiceGroup (app.js). "learned" = opened on the Learning
-// card and not practiced yet: once it's spelled in a test it moves to
-// Always right or Ever spelled wrong instead.
+// "pending" are beeGroup. "learned" = completed in Learning (opened on the
+// card or practised in any set) and not practised yet in the picked set: once
+// it's spelled in a test there it moves to Always right or Ever spelled wrong
+// instead. All of these are for the set picked in the Practice set dropdown.
 function wordsForModes(pool, modes) {
   return pool.filter(w =>
-    modes.includes(practiceGroup(w)) ||
-    (modes.includes("wrong") && practiceStatus(w) === "wrong") ||
-    (modes.includes("learned") && w.covered && !w.practice.attempts)
+    modes.includes(beeGroup(w)) ||
+    (modes.includes("wrong") && beeStatus(w) === "wrong") ||
+    // Completed the same way the Learning tab counts it: opened on the card or
+    // practised in any set (the main record has every set's attempts), and
+    // not practised yet in the picked set
+    (modes.includes("learned") && isCompleted(w) && !beeRecord(w).attempts)
   );
 }
 
@@ -95,7 +166,7 @@ function renderPracticeLetters() {
 
   // Bar colours: red = ever spelled wrong (even if right since), green =
   // practiced and never wrong, grey = not attempted
-  const barGroup = w => ({ everWrong: "wrong", alwaysRight: "correct", pending: "pending" })[practiceGroup(w)];
+  const barGroup = w => ({ everWrong: "wrong", alwaysRight: "correct", pending: "pending" })[beeGroup(w)];
   const counts = {};
   const all = { correct: 0, wrong: 0, pending: 0 };
   practiceFilteredWords().forEach(w => {
@@ -175,11 +246,19 @@ function leavePractice() {
 
 /* Called by app.js once the word lists have loaded (or after a reset) */
 function onWordsLoaded() {
-  if (!practice) showPracticeStart();
+  // Saved results (practice-results.js): once Firestore is up
+  if (typeof loadSavedResults === "function" && savedResults === null) loadSavedResults();
+  if (practice) return; // a test is running or showing results: leave its bee alone
+  loadPracticeBee();
+  showPracticeStart();
 }
 
 function learnedModeInput() {
   return document.querySelector('input[name="practiceMode"][value="learned"]');
+}
+
+function pendingModeInput() {
+  return document.querySelector('input[name="practiceMode"][value="pending"]');
 }
 
 /* Parent unlock: lifts the 50-word lock for one test. Starting a test uses it
@@ -223,7 +302,8 @@ function practiceSetLabel(modes) {
   const letters = practiceLetters.size ? ` · ${[...practiceLetters].sort().join(", ")}` : "";
   const everyWord = modes && ["pending", "alwaysRight", "everWrong"].every(m => modes.includes(m));
   const modeText = modes && !everyWord ? ` · ${modes.map(m => MODE_NAMES[m]).join(" + ")}` : "";
-  return `${scopes} · ${difficultySummary("practiceDifficultyFilter")}${originText}${letters}${modeText}`;
+  const beeText = practiceBee === MAIN_PRACTICE_SET ? "" : `${practiceSetName(practiceBee)} practice · `;
+  return `${beeText}${scopes} · ${difficultySummary("practiceDifficultyFilter")}${originText}${letters}${modeText}`;
 }
 
 function showPracticeStart() {
@@ -240,12 +320,20 @@ function showPracticeStart() {
   practiceEl("modeCountAlwaysRight").textContent = counts.alwaysRight;
   practiceEl("modeCountEverWrong").textContent = counts.everWrong;
   practiceEl("modeCountLearned").textContent = counts.learned;
-  // Locked until enough words are learned, unless these filters have no
-  // unlearned words left (the last few words would never unlock otherwise).
-  // Kept ticked while locked, so it always unlocks ticked.
-  const learnedLocked = !lockLifted && counts.learned < MIN_LEARNED_WORDS && counts.pending > counts.learned;
+  // The learning locks are for Regional only. School and Class practice comes
+  // after the Regional learning, so every group is open there.
+  const setUnlocked = practiceBee !== MAIN_PRACTICE_SET;
+  // Not attempted: locked in Regional so words are learned before they're tested
+  pendingModeInput().disabled = !setUnlocked;
+  pendingModeInput().closest(".mode-option").title = setUnlocked
+    ? `Not practised in ${practiceSetName(practiceBee)} practice yet`
+    : "Finish the learning first";
+  // Completed in Learning: locked until enough words are learned, unless these
+  // filters have no unlearned words left (the last few words would never
+  // unlock otherwise). Kept ticked while locked, so it always unlocks ticked.
+  const learnedLocked = !setUnlocked && !lockLifted && counts.learned < MIN_LEARNED_WORDS && counts.pending > counts.learned;
   learnedModeInput().disabled = learnedLocked;
-  practiceEl("lockOffNote").hidden = !lockLifted;
+  practiceEl("lockOffNote").hidden = !lockLifted || setUnlocked;
   if (learnedLocked) learnedModeInput().checked = true;
 
   document.querySelectorAll(".mode-option").forEach(option => {
@@ -271,6 +359,7 @@ function showPracticeStart() {
   }
   practiceEl("practiceSetText").textContent = text;
   practiceEl("startTallyTotal").textContent = pool.length;
+  practiceEl("startTallyCompleted").textContent = pool.length - counts.pending;
   practiceEl("startTallyTest").textContent = count;
   // Greyed out with nothing to test, except while Completed in Learning is
   // locked: then it stays pressable so Start can show the "learn more" pop-up
@@ -278,12 +367,13 @@ function showPracticeStart() {
 
   renderPracticeLetters();
   renderSavedPractice();
+  if (typeof renderSavedResults === "function") renderSavedResults(); // practice-results.js
   buddyHome();
   showPracticeScreen("practiceStart");
   renderPracticeList();
 }
 
-function startPractice(items, mode, label) {
+function startPractice(items, mode, label, bee = practiceBee) {
   endLearnSitting();
   const list = items.slice();
   if (practiceEl("practiceShuffle").checked) shuffleArray(list);
@@ -292,6 +382,7 @@ function startPractice(items, mode, label) {
     index: 0,
     mode,
     label,
+    bee: practiceSetOf(bee), // School/Class: answers also go into that set's record
     startedAt: new Date().toISOString(),
     // Filters the test was taken with, shown under Recent tests on Stats
     scope: scopeNames("practiceScopeFilter"),
@@ -352,6 +443,7 @@ function practiceSnapshot() {
     activeMs: activeTimeMs(),
     label: practice.label,
     mode: practice.mode,
+    bee: practice.bee,
     scope: practice.scope,
     difficulty: practice.difficulty,
     letters: practice.letters,
@@ -409,11 +501,16 @@ function resumeSavedPractice(id) {
   const activeMs = typeof saved.activeMs === "number"
     ? saved.activeMs
     : Math.max(0, (new Date(saved.savedAt) - new Date(saved.startedAt)) || 0);
+  // Tests saved before practice sets count for Regional. Resuming switches
+  // the Practice set dropdown to the test's set, so the results screen matches it.
+  const bee = practiceSetOf(saved.bee);
+  setPracticeBee(bee);
   practice = {
     entries,
     index: Math.min(saved.index || 0, entries.length - 1),
     mode: saved.mode,
     label: saved.label,
+    bee,
     startedAt: saved.startedAt,
     activeMs,
     activeSince: Date.now(),
@@ -451,7 +548,10 @@ function discardSavedPractice(id, confirmFirst = true) {
 }
 
 function renderSavedPractice() {
-  const tests = savedPracticeTests();
+  // The one-time School Two Bee recovery is only for Class practice.
+  const tests = savedPracticeTests().filter(test =>
+    test.id !== "recovered_school_two_20261130" || practiceBee === "class"
+  );
   practiceEl("practiceSaved").hidden = !tests.length;
   practiceEl("practiceSavedCount").textContent = tests.length > 1 ? `(${tests.length})` : "";
   practiceEl("practiceSavedList").replaceChildren(...tests.map(test => {
@@ -783,24 +883,41 @@ function showAnswerState(entry) {
   next.textContent = nextUnansweredIndex() === -1 ? "See results →" : "Next word →";
 }
 
-/* Save the attempt to the word's practice history (shown on Learning + Stats) */
-function recordPracticeResult(entry) {
-  const item = entry.item;
-  const p = item.practice;
+// One attempt added to a practice record (the main one or a bee's)
+function addAttempt(p, entry, at) {
   p.attempts++;
   p[entry.status]++;
   p.last = entry.status;
-  p.lastAt = new Date().toISOString();
+  p.lastAt = at;
   // The day of every attempt from TRACKING_START on, for Stats > Activity
   p.days = [...(p.days || []), dayNumber()];
   // Every attempt in order, oldest first: "c" = correct, "w" = wrong
   p.history = (p.history || "") + (entry.status === "correct" ? "c" : "w");
-  // The last few misspellings, shown on the Learning card. Not when time ran
-  // out: whatever was half-typed then isn't really an answer.
+  // The last few misspellings. Not when time ran out: whatever was
+  // half-typed then isn't really an answer.
   if (entry.status === "wrong" && !entry.timedOut && entry.typed) {
-    p.misspellings = [...(p.misspellings || []), { typed: entry.typed, at: p.lastAt }].slice(-MAX_MISSPELLINGS);
+    p.misspellings = [...(p.misspellings || []), { typed: entry.typed, at }].slice(-MAX_MISSPELLINGS);
   }
-  saveWord(item, { practice: { ...p } });
+}
+
+/* Save the attempt to the word's practice history (shown on Learning + Stats).
+   It always goes into the main (Regional) record, mistakes included; with
+   School or Class picked it is also added to that set's own record. */
+function recordPracticeResult(entry) {
+  const item = entry.item;
+  const at = new Date().toISOString();
+  const p = item.practice;
+  addAttempt(p, entry, at);
+  const fields = { practice: { ...p } };
+  const bee = practiceSetOf(practice.bee);
+  if (bee !== MAIN_PRACTICE_SET) {
+    item.bees = item.bees || {};
+    const b = item.bees[bee] || (item.bees[bee] = emptyPractice());
+    addAttempt(b, entry, at);
+    // Every bee is sent, because the in-memory copy (saveProgress) replaces the field whole
+    fields.bees = Object.fromEntries(Object.entries(item.bees).map(([k, v]) => [k, { ...v }]));
+  }
+  saveWord(item, fields);
   persistSavedTest();
   practice.sitting.words++;
   savePracticeSitting();
@@ -870,6 +987,7 @@ function finishPractice() {
       origins: practice.origins,
       label: practice.label,
       mode: practice.mode,
+      bee: practiceSetOf(practice.bee),
       total,
       correct,
       wrong,
@@ -938,7 +1056,8 @@ function testCounts() {
 
 function updatePracticeCounter() {
   const { total, correct, wrong } = testCounts();
-  practiceEl("practiceCounter").textContent = `Word ${practice.index + 1} of ${total}`;
+  const bee = practiceSetOf(practice.bee) !== MAIN_PRACTICE_SET ? ` · ${practiceSetName(practice.bee)} practice` : "";
+  practiceEl("practiceCounter").textContent = `Word ${practice.index + 1} of ${total}${bee}`;
   practiceEl("practiceScore").textContent = total ? `✓ ${correct} · ✗ ${wrong} · ${total} words` : "";
   practiceEl("tallyTotal").textContent = total;
   practiceEl("tallyCorrect").textContent = correct;
@@ -1032,6 +1151,7 @@ function pickJoke(jokes) {
 }
 
 function showLearnFirst(event) {
+  if (!pendingModeInput().disabled) return; // open in School and Class practice
   event.preventDefault();
   showLearnFirstDialog(...pickJoke(LEARN_FIRST_JOKES));
 }
@@ -1056,9 +1176,10 @@ document.addEventListener("DOMContentLoaded", () => {
     const items = wordsForModes(practicePool(), modes);
     if (!items.length) return showLearnedLocked(event);
     startPractice(items, modes.join("+"), practiceSetLabel(modes));
-    lockLifted = false;
+    // The parent unlock is for one Regional test; School and Class don't need it
+    if (practiceBee === MAIN_PRACTICE_SET) lockLifted = false;
   });
-  document.querySelectorAll("#practiceFilters .multi-select:not(.filter-select) input").forEach(input => {
+  document.querySelectorAll("#practiceFilters .multi-select:not(.filter-select):not(.set-select) input").forEach(input => {
     input.addEventListener("change", practiceFiltersChanged);
   });
   wireFilterSelect("practiceOriginFilter", practiceFiltersChanged);
@@ -1069,6 +1190,11 @@ document.addEventListener("DOMContentLoaded", () => {
   document.querySelectorAll('input[name="practiceMode"]').forEach(input => {
     input.addEventListener("change", showPracticeStart);
   });
+  wirePracticeSetDropdown("practiceSetFilter", set => {
+    setPracticeBee(set);
+    practiceFiltersChanged();
+  });
+  loadPracticeBee(); // this browser's choice for now; the saved one once progress loads
   document.querySelector(".mode-option.mode-pending").addEventListener("click", showLearnFirst);
   document.querySelector(".mode-option.mode-learned").addEventListener("click", showLearnedLocked);
   // A tap outside the pop-up (on the dimmed backdrop) closes it too. Backdrop
@@ -1092,7 +1218,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   practiceEl("practiceRetryBtn").addEventListener("click", () => {
     const missed = practice.entries.filter(e => e.status === "wrong").map(e => e.item);
-    startPractice(missed, "wrong", `${practice.label} · Retry`);
+    startPractice(missed, "wrong", `${practice.label} · Retry`, practiceSetOf(practice.bee));
   });
   practiceEl("practiceEndBtn").addEventListener("click", finishPractice);
   practiceEl("practiceSaveBtn").addEventListener("click", savePracticeForLater);

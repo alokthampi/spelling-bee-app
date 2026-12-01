@@ -746,7 +746,8 @@
     .practice-history { font-size: 14px; color: var(--text-secondary); }
     .history-strip { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; }
     .history-count { color: var(--text); font-weight: 600; margin-right: 6px; }
-    .history-latest { font-size: 11px; color: var(--text-tertiary); }
+    .history-day { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px; margin-right: 6px; }
+    .history-date { font-size: 11px; color: var(--text-tertiary); }
     .history-mark { font-size: 15px; font-weight: 800; line-height: 1.3; }
     .history-mark.correct { color: var(--success); }
     .history-mark.wrong { color: var(--danger); }
@@ -1674,7 +1675,7 @@
     .tally-label { font-size: 11px; font-weight: 700; color: var(--text-tertiary); white-space: nowrap; }
     .tally-correct .tally-value { color: var(--success); }
     .tally-wrong .tally-value { color: var(--danger); }
-    .practice-tally-start { grid-template-columns: 1fr 1fr; }
+    .practice-tally-start { grid-template-columns: repeat(3, 1fr); }
 
     .practice-screen .audio-buttons { margin-bottom: 0; }
 
@@ -1741,6 +1742,9 @@
     .saved-test-meta { margin-top: 2px; font-size: 13px; color: var(--text-secondary); overflow-wrap: anywhere; }
     .saved-test-actions { display: flex; align-items: center; gap: 12px; flex: 0 0 auto; }
     .saved-test-actions .primary-btn { width: auto; padding: 10px 16px; }
+    .practice-results { margin-top: 24px; }
+    .practice-results .practice-hint { margin: 6px 0 0; text-align: left; }
+    .practice-start-over { width: 100%; margin-top: 12px; }
 
     .primary-btn {
       min-height: var(--tap);
@@ -2090,16 +2094,14 @@
 
     .practice-empty { color: var(--text-tertiary); font-size: 14px; padding: 8px 4px; }
 
-    #statsFilters { grid-template-columns: 1fr 1fr !important; }
-    /* Practice on phones: Scope | Difficulty, then Origin | Clear */
+    #statsFilters { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+    /* Practice on phones: Practice set | Scope, then Difficulty | Origin | Clear */
     #practiceFilters { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto !important; }
-    #practiceFilters .field-difficulty { grid-column: span 2; }
-    #practiceFilters .field-origin { grid-column: span 2; }
+    #practiceFilters .field-scope { grid-column: span 2; }
     /* Wider screens: everything on one line, Clear on the right */
     @media (min-width: 700px) {
-      #practiceFilters { grid-template-columns: repeat(3, minmax(0, 1fr)) auto !important; }
-      #practiceFilters .field-difficulty,
-      #practiceFilters .field-origin { grid-column: auto; }
+      #practiceFilters { grid-template-columns: repeat(4, minmax(0, 1fr)) auto !important; }
+      #practiceFilters .field-scope { grid-column: auto; }
     }
 
     .letter-legend { margin: 8px 0 0; }
@@ -2722,7 +2724,20 @@
 
   <div id="practiceTab" class="tab-panel">
     <div class="difficulty-bar practice-filters" id="practiceFilters">
-      <div class="field">
+      <div class="field field-set">
+        <label class="field-label" for="practiceSetFilter">Practice set</label>
+        <!-- Which results this practice counts towards (practice.js). Regional is the main set and gets every answer; School and Class also keep their own. -->
+        <details class="multi-select set-select" id="practiceSetFilter">
+          <summary>Regional</summary>
+          <div class="multi-select-menu">
+            <label class="multi-select-option" title="Main results: every answer counts here"><input type="radio" name="practiceSetFilter" value="regional" checked />Regional</label>
+            <label class="multi-select-option"><input type="radio" name="practiceSetFilter" value="school" />School</label>
+            <label class="multi-select-option"><input type="radio" name="practiceSetFilter" value="class" />Class</label>
+          </div>
+        </details>
+      </div>
+
+      <div class="field field-scope">
         <label class="field-label" for="practiceScopeFilter">Scope</label>
         <details class="multi-select" id="practiceScopeFilter" data-kind="scope">
           <summary>School</summary>
@@ -2807,10 +2822,11 @@
           <p class="practice-sub" id="practiceSetText"></p>
           <div class="practice-tally practice-tally-start" aria-label="Word counts">
             <div class="tally-item"><span class="tally-value" id="startTallyTotal">0</span><span class="tally-label">Total words</span></div>
+            <div class="tally-item"><span class="tally-value" id="startTallyCompleted">0</span><span class="tally-label">Completed</span></div>
             <div class="tally-item"><span class="tally-value" id="startTallyTest">0</span><span class="tally-label">To test</span></div>
           </div>
           <div class="mode-picker" role="group" aria-label="Which words to test">
-            <label class="mode-option mode-learned" title="Opened on the Learning card and not practiced yet">
+            <label class="mode-option mode-learned" title="Completed in Learning (opened on the card or practised in any set) and not practised in this set yet">
               <input type="checkbox" name="practiceMode" value="learned" checked />
               <span class="mode-check" aria-hidden="true"></span>
               <span class="mode-name"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Completed in Learning</span>
@@ -2861,7 +2877,7 @@
               <button type="button" class="link-btn" id="parentCancelBtn">Cancel</button>
             </form>
           </dialog>
-          <p class="practice-hint mode-hint">Tap to include or leave out a group. Completed in Learning = opened on the Learning card and not practiced yet; it unlocks at 50 words. Ever spelled wrong = wrong in any attempt, even if right since.</p>
+          <p class="practice-hint mode-hint">Tap to include or leave out a group. Completed in Learning = opened on the Learning card or practised in any set, and not practised yet in the picked set; in Regional it unlocks at 50 words. Ever spelled wrong = wrong in any attempt, even if right since.</p>
           <p class="practice-hint" id="lockOffNote" hidden><svg class="ic" aria-hidden="true"><use href="#i-unlock"/></svg>50-word lock is off for the next test. <button type="button" class="link-btn" id="lockOnBtn">Turn it back on</button></p>
           <label class="correction-toggle" for="practiceShuffle">
             <input id="practiceShuffle" type="checkbox" checked />
@@ -2876,6 +2892,23 @@
             Pick the Scope, Difficulty and letters above, choose which words, then press Start.
             Listen to each word and type the spelling — you have 90 seconds per word.
           </p>
+          <!-- Start over and Saved results for the picked practice set (practice-results.js) -->
+          <section class="saved-tests practice-results" aria-labelledby="practiceResultsTitle">
+            <div class="saved-tests-title" id="practiceResultsTitle"><svg class="ic" aria-hidden="true"><use href="#i-bookmark"/></svg><span id="practiceResultsTitleText">Practice results</span></div>
+            <p class="practice-hint" id="practiceResultsNote"></p>
+            <div id="practiceResultsList" class="saved-tests-list"></div>
+            <button type="button" class="reset-btn practice-start-over" id="practiceStartOverBtn">Start over</button>
+          </section>
+          <dialog id="resultsDialog" class="learn-first-dialog" aria-labelledby="resultsDialogTitle">
+            <h3 id="resultsDialogTitle">Save the results first?</h3>
+            <p id="resultsDialogText"></p>
+            <form id="resultsForm" class="learn-first-actions" autocomplete="off">
+              <input id="resultsName" class="practice-input" type="text" maxlength="60" autocomplete="off" aria-label="Name for the saved results" placeholder="Name, e.g. School round 1" />
+              <button type="submit" class="primary-btn" id="resultsSaveBtn">Save</button>
+              <button type="button" class="link-btn" id="resultsSkipBtn">Don't save</button>
+              <button type="button" class="link-btn" id="resultsCancelBtn">Cancel</button>
+            </form>
+          </dialog>
         </div>
 
         <!-- Question -->
@@ -3022,6 +3055,19 @@
 
   <div id="statsTab" class="tab-panel">
     <div class="difficulty-bar practice-filters" id="statsFilters">
+      <div class="field field-set">
+        <label class="field-label" for="statsSetFilter">Practice set</label>
+        <!-- Which practice set the Practice figures and Recent tests show (app.js) -->
+        <details class="multi-select set-select" id="statsSetFilter">
+          <summary>Regional</summary>
+          <div class="multi-select-menu">
+            <label class="multi-select-option" title="Main results: every answer counts here"><input type="radio" name="statsSetFilter" value="regional" checked />Regional</label>
+            <label class="multi-select-option"><input type="radio" name="statsSetFilter" value="school" />School</label>
+            <label class="multi-select-option"><input type="radio" name="statsSetFilter" value="class" />Class</label>
+          </div>
+        </details>
+      </div>
+
       <div class="field">
         <label class="field-label" for="statsScopeFilter">Scope</label>
         <details class="multi-select" id="statsScopeFilter" data-kind="scope">
@@ -3059,11 +3105,6 @@
 
     <div id="statsContent"></div>
 
-    <div style="margin-top:20px;text-align:center;">
-      <button class="reset-btn" style="width:100%;max-width:400px;" onclick="confirmReset()">
-        <svg class="ic" aria-hidden="true"><use href="#i-restart"/></svg>Start Over
-      </button>
-    </div>
   </div>
 </div>
 
@@ -3156,12 +3197,13 @@
 
 <!-- Bump ?v= on every release so phones fetch the new code instead of a cached copy -->
 <script src="spelling-help.js?v=2026111905"></script>
-<script src="app.js?v=2026111803"></script>
+<script src="app.js?v=2026113006"></script>
 <script src="sfx.js?v=2026111102"></script>
 <script src="bee-buddy.js?v=2026111105"></script>
 <script src="face-bee.js?v=2026111102"></script>
 <script src="learn-bee.js?v=2026111104"></script>
-<script src="practice.js?v=2026111801"></script>
-<script src="patterns.js?v=2026111905"></script>
+<script src="practice.js?v=2026113009"></script>
+<script src="practice-results.js?v=2026113001"></script>
+<script src="patterns.js?v=2026113001"></script>
 </body>
 </html>

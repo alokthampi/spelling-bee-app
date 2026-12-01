@@ -16,6 +16,9 @@ import unicodedata
 
 USER_ID = "nikku"
 PART_PREFIX = f"{USER_ID}__"
+# Saved practice results (practice-results.js): "nikku~results", "nikku~results_<id>_<part>".
+# Not progress: loading progress never reads them, and they are backed up on their own.
+RESULTS_PREFIX = f"{USER_ID}~"
 SESSIONS_KEY = "_practiceSessions"
 TIME_LOG_KEY = "_timeLog"
 SAVED_TESTS_KEY = "_savedPracticeTests"
