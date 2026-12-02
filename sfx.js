@@ -1,8 +1,7 @@
 /* ---------------------------
-   Sound effects for Practice: chimes, boings and fanfares that go with the
-   Bee Buddy's reactions. All made on the fly with Web Audio (no files to
-   download). Rules:
-   - Practice tab only, and never while the app is in the background
+   Chimes, boings and fanfares for Bee Buddy and the class champion banner.
+   All made on the fly with Web Audio (no files to download). Rules:
+   - Practice tab or the welcome banner, and never in the background
    - Never over the word: any recording or spoken word starts with
      stopAllAudio() (app.js), which hushes every effect still playing
    - Quiet by design, and a 🔊 button on the Practice card turns them off
@@ -21,10 +20,7 @@ function sfxMuted() {
   try { return localStorage.getItem(SFX_MUTED_KEY) === "1"; } catch { return false; }
 }
 
-// The audio context, created (and woken) on demand. Phones only allow that
-// during a tap, so a tap anywhere also wakes it (see the listener below).
-function sfxReady() {
-  if (sfxMuted() || document.hidden || typeof activeTab === "undefined" || activeTab !== "practice") return null;
+function sfxContext() {
   try {
     if (!sfxCtx) {
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -34,9 +30,16 @@ function sfxReady() {
       sfxMaster.gain.value = SFX_VOLUME;
       sfxMaster.connect(sfxCtx.destination);
     }
-    if (sfxCtx.state === "suspended") sfxCtx.resume();
     return sfxCtx;
   } catch { return null; }
+}
+
+// Wake the audio context during a tap when the browser requires it.
+function sfxReady() {
+  if (sfxMuted() || document.hidden || typeof activeTab === "undefined" || activeTab !== "practice") return null;
+  const ctx = sfxContext();
+  if (ctx?.state === "suspended") ctx.resume().catch(() => {});
+  return ctx;
 }
 
 const midi = n => 440 * 2 ** ((n - 69) / 12);
@@ -106,6 +109,17 @@ const PENTA = [72, 74, 76, 79, 81, 84, 86, 88, 91, 93, 96];
 const sfxRand = list => list[Math.floor(Math.random() * list.length)];
 
 const SFX = {
+  champion() {
+    // Two greeting buzzes, a crown chime, a fly-by, and a wing trill after the hop.
+    tone(190, 0, 0.18, { type: "triangle", vol: 0.15, vib: [23, 18], path: [[0.16, 255]] });
+    tone(230, 0.19, 0.18, { type: "sawtooth", vol: 0.07, vib: [26, 17], path: [[0.16, 280]] });
+    arp([72, 76, 79, 84], 0.4, 0.12, { type: "triangle", vol: 0.24, dur: 0.4 });
+    tone(midi(91), 0.76, 0.55, { vol: 0.1 });
+    tone(145, 1.14, 0.62, { type: "sawtooth", vol: 0.08, attack: 0.14, vib: [29, 15], path: [[0.24, 260], [0.6, 125]] });
+    tone(260, 1.77, 0.38, { type: "triangle", vol: 0.18, path: [[0.12, 580], [0.35, 330]] });
+    arp([63, 65, 63], 2.18, 0.11, { type: "triangle", vol: 0.12, dur: 0.1, vib: [25, 22] });
+  },
+
   // ---- answers ----
   correct() {
     const pattern = sfxRand([[72, 76, 79], [76, 79, 84], [79, 84, 88], [72, 79, 84]]);
@@ -209,6 +223,52 @@ const SFX = {
 function sfx(name) {
   if (!SFX[name] || !sfxReady()) return;
   try { SFX[name](); } catch {}
+}
+
+function sfxChampion(welcome) {
+  if (sfxMuted()) return;
+  const ctx = sfxContext();
+  if (!ctx) return;
+
+  const listeners = new AbortController();
+  const options = { signal: listeners.signal };
+  let nextCue = null;
+  const play = () => {
+    if (nextCue !== null || !welcome.open || document.hidden || sfxMuted() || ctx.state !== "running") return;
+    try { SFX.champion(); } catch { return; }
+    nextCue = setTimeout(() => {
+      nextCue = null;
+      play();
+    }, 2800);
+  };
+  const start = () => {
+    if (nextCue !== null || !welcome.open || document.hidden || sfxMuted()) return;
+    if (ctx.state === "running") play();
+    else ctx.resume().then(play).catch(() => {});
+  };
+  const cancelNextCue = () => {
+    clearTimeout(nextCue);
+    nextCue = null;
+  };
+
+  // Resume directly in the touch gesture on Safari, even if it never generates a click.
+  const continueButton = welcome.querySelector(".champion-continue");
+  const startOnTap = event => {
+    if (event.isTrusted && !event.composedPath().includes(continueButton)) start();
+  };
+  for (const type of ["touchend", "pointerup", "click"]) {
+    document.addEventListener(type, startOnTap, { ...options, capture: true, passive: true });
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) cancelNextCue();
+    else start();
+  }, options);
+  welcome.addEventListener("close", () => {
+    listeners.abort();
+    cancelNextCue();
+    sfxHush();
+  }, { once: true });
+  start();
 }
 
 // Stop every effect at once (a word is about to be spoken, or the tab changed)

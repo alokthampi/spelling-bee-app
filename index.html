@@ -2410,6 +2410,154 @@
       body { padding: 24px; }
       .app-header { margin-bottom: 24px; }
     }
+
+    /* Class championship celebration */
+    html:has(.champion-welcome[open]) { overflow: hidden; }
+    .champion-welcome {
+      width: min(620px, calc(100% - 32px));
+      max-height: calc(100% - 32px);
+      max-height: calc(100dvh - 32px);
+      padding: 20px clamp(24px, 7vw, 64px) clamp(28px, 6vw, 48px);
+      border: 1px solid #9a713c;
+      border-radius: 26px;
+      box-shadow: 0 24px 100px #000a, inset 0 0 0 7px #171019, inset 0 0 0 8px #e5b45526;
+      background: radial-gradient(ellipse at 50% 12%, #432c28, transparent 65%), #171019;
+      color: var(--text);
+      text-align: center;
+      overscroll-behavior: contain;
+      touch-action: manipulation;
+    }
+    .champion-welcome::backdrop { background: rgba(12, 9, 15, 0.82); backdrop-filter: blur(5px); }
+    .champion-welcome[open] { animation: champion-entrance 420ms ease-out both; }
+    .champion-scene {
+      position: relative;
+      width: min(100%, 340px);
+      height: clamp(142px, 43vw, 205px);
+      margin: 0 auto 5px;
+      color: #f7d48b;
+    }
+    .champion-halo {
+      position: absolute;
+      inset: 4% 0 0;
+      width: 100%;
+      height: 96%;
+      fill: none;
+      stroke: currentColor;
+    }
+    .champion-bee { position: absolute; width: 15%; }
+    .champion-bee > svg:first-child { display: block; width: 100%; overflow: visible; }
+    .champion-bee .gb-wings { animation: bb-flap 100ms linear infinite alternate; }
+    .champion-bee-center {
+      top: 25%; left: 33%; width: 34%;
+      filter: drop-shadow(0 9px 16px #10090e80);
+      animation: champion-dance 3.5s 500ms ease-in-out infinite;
+    }
+    .champion-bee-left {
+      top: 43%; left: 5%;
+      transform: rotate(-18deg);
+      animation: champion-tumble 4s ease-in-out infinite;
+    }
+    .champion-bee-right {
+      top: 30%; right: 3%; width: 13%;
+      transform: rotate(17deg);
+      animation: champion-swoop 4.6s ease-in-out infinite;
+    }
+    .champion-crown {
+      position: absolute;
+      top: -7%; left: 29%; width: 42%;
+      filter: drop-shadow(0 3px 5px #2e170c);
+      animation: champion-crown-drop 650ms ease-out both;
+    }
+    .champion-glints { animation: champion-glimmer 1.7s ease-in-out infinite alternate; }
+    .champion-welcome h2 {
+      margin: 0;
+      font-size: clamp(2.1rem, 7.3vw, 3.75rem);
+      font-weight: 600;
+      letter-spacing: -0.045em;
+      line-height: 1.04;
+      color: #f9db9b;
+    }
+    .champion-welcome h2 span {
+      display: block;
+      margin-bottom: 10px;
+      font: 700 clamp(0.67rem, 2.7vw, 0.76rem)/1.15 "Inter", system-ui, sans-serif;
+      letter-spacing: 0.17em;
+      text-transform: uppercase;
+      color: #e9c689;
+    }
+    .champion-welcome p {
+      max-width: 36ch;
+      margin: 16px auto 24px;
+      color: #e3d4c0;
+      font-size: clamp(0.9rem, 3.6vw, 1.02rem);
+      line-height: 1.6;
+    }
+    .champion-welcome strong { color: #fff1d8; font-weight: 700; }
+    .champion-signature { display: block; margin-top: 6px; color: #e9c689; font-style: italic; }
+    .champion-welcome .correction-toggle {
+      width: fit-content;
+      margin: -8px auto 8px;
+    }
+    .champion-continue {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 13px;
+      min-height: 48px;
+      padding: 8px 22px;
+      border: 1px solid #ffe4a9;
+      border-radius: 999px;
+      background: var(--gold-gradient);
+      color: var(--on-accent);
+      box-shadow: 0 5px 18px #e5b45533;
+      font: 800 0.9rem/1.2 "Inter", system-ui, sans-serif;
+      cursor: pointer;
+    }
+    .champion-continue:hover { background: var(--accent-hover); }
+    .champion-continue:focus-visible { outline: 2px solid #fff1d8; outline-offset: 4px; }
+    .champion-continue span { font-size: 1.25rem; line-height: 1; }
+
+    @keyframes champion-entrance { from { opacity: 0; transform: translateY(12px) scale(0.98); } }
+    @keyframes champion-dance {
+      /* Two shimmies, a hop, and a little bow. The crown comes along for the ride. */
+      0%, 82%, 100% { transform: translate(0, 0) rotate(0) scale(1); }
+      12% { transform: translate(-18%, -4%) rotate(-15deg); }
+      22% { transform: translate(18%, -4%) rotate(15deg); }
+      32% { transform: translate(-15%, -2%) rotate(-12deg); }
+      42% { transform: translate(13%, 4%) rotate(11deg) scaleY(0.92); }
+      55% { transform: translateY(-17%) rotate(-8deg) scale(1.05); }
+      65% { transform: translateY(4%) scale(1.06, 0.91); }
+      74% { transform: translateY(7%) rotate(12deg) scaleY(0.86); }
+    }
+    @keyframes champion-tumble {
+      0%, 18% { transform: translate(0, 0) rotate(-18deg); }
+      37% { transform: translate(32%, -45%) rotate(155deg); }
+      57% { transform: translate(-18%, 8%) rotate(342deg); }
+      75% { transform: translate(0, -10%) rotate(350deg); }
+      100% { transform: translate(0, 0) rotate(342deg); }
+    }
+    @keyframes champion-swoop {
+      0%, 100% { transform: translate(0, 0) rotate(17deg); }
+      29% { transform: translate(-36%, 38%) rotate(-22deg); }
+      64% { transform: translate(15%, -30%) rotate(27deg); }
+    }
+    @keyframes champion-crown-drop {
+      0% { transform: translateY(-85%) rotate(-24deg) scale(0.75); opacity: 0; }
+      55% { transform: translateY(12%) rotate(9deg); opacity: 1; }
+      78% { transform: translateY(-8%) rotate(-4deg); }
+    }
+    @keyframes champion-glimmer {
+      from { opacity: 0.45; }
+      to { opacity: 0.85; }
+    }
+    @media (max-height: 560px) {
+      .champion-scene { height: 130px; width: min(100%, 260px); }
+      .champion-bee-center { width: 28%; left: 36%; }
+      .champion-welcome p { margin-block: 12px 18px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .champion-welcome[open], .champion-scene *, .champion-scene .gb-wings { animation: none; }
+    }
   </style>
 </head>
 
@@ -2451,6 +2599,36 @@
   <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
   <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H4.5a3.5 3.5 0 0 0 3.8 4M16 6h3.5a3.5 3.5 0 0 1-3.8 4M12 13v4M9 20.5h6M10 17h4v3.5h-4z"/></symbol>
 </svg>
+<dialog id="championWelcome" class="champion-welcome" aria-labelledby="championTitle" aria-describedby="championMessage">
+  <div class="champion-scene" aria-hidden="true">
+    <svg class="champion-halo" viewBox="0 0 340 190">
+      <path d="M170 22 242 63v74l-72 41-72-41V63z" opacity=".28"/>
+      <path d="M170 31 234 68v64l-64 37-64-37V68z" opacity=".13"/>
+      <path d="M35 123C13 74 87 43 167 66s170 68 131 92c-22 14-71 1-85-12" stroke-dasharray="2 6" stroke-linecap="round" opacity=".45"/>
+      <g class="champion-glints" fill="currentColor" stroke="none" opacity=".65">
+        <path d="M64 40l2.2 6.8L73 49l-6.8 2.2L64 58l-2.2-6.8L55 49l6.8-2.2zM273 125l1.8 5.2 5.2 1.8-5.2 1.8-1.8 5.2-1.8-5.2-5.2-1.8 5.2-1.8z"/>
+        <circle cx="82" cy="135" r="2"/><circle cx="279" cy="37" r="2.5"/><circle cx="227" cy="34" r="1.5"/><circle cx="126" cy="142" r="1.5"/>
+      </g>
+    </svg>
+    <div class="champion-bee champion-bee-left"></div>
+    <div class="champion-bee champion-bee-right"></div>
+    <div class="champion-bee champion-bee-center">
+      <svg class="champion-crown" viewBox="0 0 24 24"><use href="#i-crown"/></svg>
+    </div>
+  </div>
+  <h2 id="championTitle"><span>Congratulations, Nikku!</span>Class Champion!</h2>
+  <p id="championMessage">
+    We’re so proud of you! Next up, the <strong>school championship</strong>.
+    <span class="champion-signature">Love, Mom &amp; Dad</span>
+  </p>
+  <form method="dialog" autocomplete="off">
+    <label class="correction-toggle">
+      <input id="championDoNotShow" type="checkbox" />
+      <span>Do not show again</span>
+    </label>
+    <button class="champion-continue" type="submit" autofocus>Continue to the app <span aria-hidden="true">→</span></button>
+  </form>
+</dialog>
 <!-- DEV banner: everywhere except the live GitHub Pages site (localhost, the
      Wi-Fi server, opening the file), i.e. whenever the app uses the dev
      Firebase project. Same hostname check as the Firebase setup at the bottom. -->
@@ -3198,8 +3376,32 @@
 <!-- Bump ?v= on every release so phones fetch the new code instead of a cached copy -->
 <script src="spelling-help.js?v=2026111905"></script>
 <script src="app.js?v=2026113006"></script>
-<script src="sfx.js?v=2026111102"></script>
+<script src="sfx.js?v=2026120203"></script>
 <script src="bee-buddy.js?v=2026111105"></script>
+<script>
+  (() => {
+    const hideKey = "spelling-bee:hide-champion-welcome";
+    try { if (localStorage.getItem(hideKey) === "1") return; } catch {}
+
+    const welcome = document.getElementById("championWelcome");
+    if (typeof welcome.showModal !== "function") return;
+    for (const bee of welcome.querySelectorAll(".champion-bee")) {
+      bee.insertAdjacentHTML("afterbegin", flyingBeeSvg());
+    }
+    const optOut = document.getElementById("championDoNotShow");
+    optOut.checked = false;
+    optOut.form.addEventListener("submit", () => {
+      if (optOut.checked) {
+        try { localStorage.setItem(hideKey, "1"); } catch {}
+      }
+    });
+    welcome.addEventListener("close", () => {
+      document.querySelector(".tabs .tab-btn.active")?.focus({ preventScroll: true });
+    }, { once: true });
+    welcome.showModal();
+    sfxChampion(welcome);
+  })();
+</script>
 <script src="face-bee.js?v=2026111102"></script>
 <script src="learn-bee.js?v=2026111104"></script>
 <script src="practice.js?v=2026113009"></script>
