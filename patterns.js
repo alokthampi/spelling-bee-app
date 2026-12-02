@@ -456,19 +456,19 @@ function patternStatsHtml(scopeWords) {
     </div>`;
 }
 
-function wirePatternStats(container, scopeWords) {
+function wirePatternStats(container, scopeWords, practiceWords, set) {
   container.querySelectorAll(".pattern-drill").forEach(btn =>
     btn.addEventListener("click", () => openPatternDrill(btn.dataset.rule)));
   container.querySelectorAll(".pattern-practice").forEach(btn =>
     btn.addEventListener("click", () => {
-      const rule = patternStats(scopeWords).find(s => s.id === btn.dataset.rule);
-      startPatternPractice(patternPracticeWords(scopeWords, btn.dataset.rule), rule);
+      const rule = patternStats(practiceWords).find(s => s.id === btn.dataset.rule);
+      startPatternPractice(patternPracticeWords(scopeWords, btn.dataset.rule), rule, set);
     }));
 }
 
 /* A Practice test of one pattern's words. A test already under way is saved
    for later first (or kept, if the speller says no). */
-function startPatternPractice(items, rule) {
+function startPatternPractice(items, rule, set) {
   if (!items.length) return;
   if (practice && practice.index >= 0 && practice.entries.some(isAnswered)) {
     if (!confirm("A practice test is under way. Save it for later and start this one?")) return;
@@ -476,8 +476,7 @@ function startPatternPractice(items, rule) {
     if (practice) return; // couldn't save (too many saved tests): keep it
   }
   practice = null;
-  // Counts towards the practice set picked on Stats, where the button is
-  setPracticeBee(pickedPracticeSet("statsSetFilter"));
+  if (set) setPracticeBee(set);
   switchTab("practice");
   startPractice(items, "pattern", `Pattern: ${rule.lang} ${commonLetters(rule)}`);
 }
