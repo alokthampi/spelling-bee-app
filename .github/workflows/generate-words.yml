@@ -1,5 +1,6 @@
 # Builds word data (definitions, sentences, audio, origin) from Merriam-Webster
-# for a word list in the repo. Start it from the Actions tab ("Run workflow").
+# for a word list in the repo and publishes the generated JSON for review.
+# Start it from the Actions tab ("Run workflow") on main.
 # The Merriam-Webster key comes from the MW_API_KEY repository secret.
 name: Generate word data
 
@@ -16,13 +17,16 @@ on:
         default: "words_new.json"
 
 permissions:
-  contents: write   # lets the job commit the generated file
+  contents: write # creates the review branch
 
 jobs:
   generate:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-python@v5
         with:
@@ -36,13 +40,22 @@ jobs:
           MW_API_KEY: ${{ secrets.MW_API_KEY }}
           INPUT_FILE: ${{ inputs.input }}
           OUTPUT_FILE: ${{ inputs.output }}
-        run: python generate_word_data.py --input "$INPUT_FILE" --output "$OUTPUT_FILE"
+        run: |
+          case "/$OUTPUT_FILE/" in
+            *'/../'*|*'/.git/'*) echo "::error::Choose a JSON path inside the repository"; exit 1 ;;
+          esac
+          if [[ "$OUTPUT_FILE" == /* || "$OUTPUT_FILE" != *.json ]]; then
+            echo "::error::Choose a relative .json output path"
+            exit 1
+          fi
+          python generate_word_data.py --input="$INPUT_FILE" --output="$OUTPUT_FILE"
 
-      - name: Commit generated file
+      - name: Publish generated file for review
         env:
           OUTPUT_FILE: ${{ inputs.output }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          git add -- "$OUTPUT_FILE"
+          git --literal-pathspecs add -- "$OUTPUT_FILE"
           if git diff --cached --quiet; then
             echo "Nothing changed"
             exit 0
@@ -50,4 +63,8 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Generate word data: $OUTPUT_FILE"
-          git push
+          branch="automation/generated-words-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh auth setup-git --hostname github.com
+          git push origin "HEAD:refs/heads/$branch"
+          pr_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/main...${branch}?expand=1"
+          printf 'Review the generated word data: %s\n' "$pr_url" | tee -a "$GITHUB_STEP_SUMMARY"
