@@ -16,7 +16,7 @@ on:
         default: "1000"
 
 permissions:
-  contents: write   # commits the new entries
+  contents: read
 
 concurrency:
   group: fetch-mw-entries
@@ -24,9 +24,14 @@ concurrency:
 
 jobs:
   fetch:
+    if: github.ref == 'refs/heads/main'
+    environment: backup-main
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
 
       - uses: actions/setup-python@v5
         with:
@@ -38,7 +43,8 @@ jobs:
       - name: Look up words
         env:
           MW_API_KEY: ${{ secrets.MW_API_KEY }}
-        run: python fetch_mw_entries.py --scope all --limit "${{ inputs.limit || '1000' }}"
+          MW_LIMIT: ${{ inputs.limit || '1000' }}
+        run: python fetch_mw_entries.py --scope all --limit="$MW_LIMIT"
 
       # The app's own copies of the recordings (iPad plays these; see app.js "Audio helpers")
       - name: Download new recordings
@@ -49,6 +55,7 @@ jobs:
         run: python tag_roots.py
 
       - name: Commit new entries
+        id: commit
         run: |
           git add mw_entries mw_audio word_roots.json
           if git diff --cached --quiet; then
@@ -58,6 +65,32 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Merriam-Webster entries for more words"
-          # Another job (e.g. the nightly backup) may have pushed meanwhile
-          git pull --rebase origin main
-          git push
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Publish dictionary files to main
+        if: steps.commit.outputs.changed == 'true'
+        env:
+          MAIN_DEPLOY_KEY: ${{ secrets.BACKUP_MAIN_DEPLOY_KEY }}
+        run: |
+          if [ -z "$MAIN_DEPLOY_KEY" ]; then
+            echo "::error::Set BACKUP_MAIN_DEPLOY_KEY in the backup-main environment"
+            exit 1
+          fi
+
+          auth_dir=$(mktemp -d)
+          trap 'rm -f "$auth_dir/key" "$auth_dir/known_hosts"; rmdir "$auth_dir"' EXIT
+          printf '%s\n' "$MAIN_DEPLOY_KEY" > "$auth_dir/key"
+          chmod 600 "$auth_dir/key"
+          unset MAIN_DEPLOY_KEY
+          # GitHub's published Ed25519 host key.
+          printf '%s\n' 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$auth_dir/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i '$auth_dir/key' -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile='$auth_dir/known_hosts'"
+          remote="git@github.com:${GITHUB_REPOSITORY}.git"
+
+          git fetch "$remote" refs/heads/main
+          git rebase FETCH_HEAD
+          if ! git diff --quiet FETCH_HEAD HEAD -- . ':(exclude)mw_entries/**' ':(exclude)mw_audio/**' ':(exclude)word_roots.json'; then
+            echo "::error::The commit changes files outside the dictionary paths"
+            exit 1
+          fi
+          git push "$remote" HEAD:refs/heads/main
