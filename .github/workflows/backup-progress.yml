@@ -16,10 +16,16 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write   # lets the job commit the snapshot
+  contents: read
+
+concurrency:
+  group: backup-progress-main
+  cancel-in-progress: false
 
 jobs:
   backup:
+    if: github.ref == 'refs/heads/main'
+    environment: backup-main
     runs-on: ubuntu-latest
     steps:
       - name: Only go ahead at 11:30 PM US Eastern
@@ -42,6 +48,9 @@ jobs:
 
       - uses: actions/checkout@v4
         if: steps.when.outputs.run == 'true'
+        with:
+          persist-credentials: false
+          fetch-depth: 0
 
       - uses: actions/setup-python@v5
         if: steps.when.outputs.run == 'true'
@@ -59,6 +68,7 @@ jobs:
         run: python GitBackup.py
 
       - name: Commit snapshot
+        id: commit
         if: steps.when.outputs.run == 'true'
         run: |
           git add backup_progress_2027
@@ -69,4 +79,28 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Nightly progress backup"
-          git push
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Push snapshot to main
+        if: steps.commit.outputs.changed == 'true'
+        env:
+          BACKUP_MAIN_DEPLOY_KEY: ${{ secrets.BACKUP_MAIN_DEPLOY_KEY }}
+        run: |
+          if [ -z "$BACKUP_MAIN_DEPLOY_KEY" ]; then
+            echo "::error::Set BACKUP_MAIN_DEPLOY_KEY in the backup-main environment"
+            exit 1
+          fi
+
+          auth_dir=$(mktemp -d)
+          trap 'rm -f "$auth_dir/key" "$auth_dir/known_hosts"; rmdir "$auth_dir"' EXIT
+          printf '%s\n' "$BACKUP_MAIN_DEPLOY_KEY" > "$auth_dir/key"
+          chmod 600 "$auth_dir/key"
+          unset BACKUP_MAIN_DEPLOY_KEY
+          # GitHub's published Ed25519 host key.
+          printf '%s\n' 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$auth_dir/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i '$auth_dir/key' -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile='$auth_dir/known_hosts'"
+          remote="git@github.com:${GITHUB_REPOSITORY}.git"
+
+          git fetch "$remote" refs/heads/main
+          git rebase FETCH_HEAD
+          git push "$remote" HEAD:refs/heads/main
