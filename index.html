@@ -2382,7 +2382,7 @@
     @media (min-width: 700px) {
       .difficulty-bar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       .field-search { grid-column: span 2; }
-      .stats-columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+      .stats-columns.with-learning { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
       .word-list { max-height: 42vh; }
       .stat-grid { grid-template-columns: repeat(4, 1fr); }
     }
@@ -2877,7 +2877,7 @@
       <div class="label">Part of Speech</div>
       <div id="pos">—</div>
 
-      <div class="label">Practice history</div>
+      <div class="label" id="practiceHistoryLabel">Practice history</div>
       <div id="practiceHistory" class="practice-history">—</div>
 
       <div id="pastMistakesSection" hidden>
@@ -3246,7 +3246,6 @@
             <label class="multi-select-option"><input type="radio" name="statsSetFilter" value="district" />District</label>
             <label class="multi-select-option"><input type="radio" name="statsSetFilter" value="regional" />Regional</label>
             <label class="multi-select-option"><input type="radio" name="statsSetFilter" value="national" />National</label>
-            <label class="multi-select-option"><input type="radio" name="statsSetFilter" value="all" />All sets</label>
             <button type="button" class="filter-default-btn"></button>
           </div>
         </details>
@@ -3380,7 +3379,7 @@
 
 <!-- Bump ?v= on every release so phones fetch the new code instead of a cached copy -->
 <script src="spelling-help.js?v=2026111905"></script>
-<script src="app.js?v=2026120206"></script>
+<script src="app.js?v=2026120208"></script>
 <script src="sfx.js?v=2026120203"></script>
 <script src="bee-buddy.js?v=2026111105"></script>
 <script>
@@ -3411,6 +3410,6 @@
 <script src="learn-bee.js?v=2026111104"></script>
 <script src="practice.js?v=2026120205"></script>
 <script src="practice-results.js?v=2026120203"></script>
-<script src="patterns.js?v=2026120202"></script>
+<script src="patterns.js?v=2026120204"></script>
 </body>
 </html>

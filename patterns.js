@@ -411,15 +411,19 @@ function patternStats(scopeWords) {
 
 // The words a pattern test would use: in these filters, and learned or
 // practiced already (Practice's 50-word lock is about unlearned words)
-function patternPracticeWords(scopeWords, ruleId) {
-  return scopeWords.filter(w => (w.covered || w.practice.attempts) && patternTipsOf(w).some(t => t.id === ruleId));
+function patternPracticeWords(scopeWords, ruleId, set) {
+  return scopeWords.filter(w => {
+    const record = set ? practiceRecord(w, set) : w.practice;
+    const eligible = record.attempts > 0 || (w.covered && (!set || set === INITIAL_PRACTICE_SET));
+    return eligible && patternTipsOf(w).some(t => t.id === ruleId);
+  });
 }
 
 function commonLetters(s) {
   return [...s.letters.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || "";
 }
 
-function patternStatsHtml(scopeWords) {
+function patternStatsHtml(scopeWords, set) {
   const all = patternStats(scopeWords);
   const slipped = all.filter(s => s.slips)
     .sort((a, b) => b.slipWords - a.slipWords || b.slips - a.slips || b.words - a.words)
@@ -427,7 +431,7 @@ function patternStatsHtml(scopeWords) {
   const solid = all.filter(s => !s.slips && s.words >= 5).sort((a, b) => b.words - a.words).slice(0, 4);
 
   const rows = slipped.map(s => {
-    const count = patternPracticeWords(scopeWords, s.id).length;
+    const count = patternPracticeWords(scopeWords, s.id, set).length;
     return `
       <div class="pattern-row">
         <div class="pattern-rule">
@@ -462,7 +466,7 @@ function wirePatternStats(container, scopeWords, practiceWords, set) {
   container.querySelectorAll(".pattern-practice").forEach(btn =>
     btn.addEventListener("click", () => {
       const rule = patternStats(practiceWords).find(s => s.id === btn.dataset.rule);
-      startPatternPractice(patternPracticeWords(scopeWords, btn.dataset.rule), rule, set);
+      startPatternPractice(patternPracticeWords(scopeWords, btn.dataset.rule, set), rule, set);
     }));
 }
 

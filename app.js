@@ -547,7 +547,7 @@ function savedPracticeSet(record, legacySet = record.bee) {
 }
 
 function practiceSetName(set) {
-  return set === "all" ? "All sets" : PRACTICE_SETS[set];
+  return PRACTICE_SETS[set];
 }
 
 function practiceSetTitle(set) {
@@ -613,7 +613,7 @@ function pickedPracticeSet(id) {
 }
 
 function statsPracticeSet() {
-  return practiceSetOf(pickedPracticeSet("statsSetFilter"));
+  return practiceSetOf(pickedPracticeSet("statsSetFilter")) ?? INITIAL_PRACTICE_SET;
 }
 
 // Single choice, so the dropdown closes once one is picked
@@ -996,12 +996,13 @@ function showFilteredResults(filter, set = null) {
   setFilterSelect("originFilter", []);
   switchTab("learning");
   applyFilter();
+  if (currentItem) renderWordCardStatus();
   const panel = openLearningWordList();
   if (panel) panel.scrollTop = 0;
 }
 
-function showWordInLearning(word) {
-  learningPracticeSet = null;
+function showWordInLearning(word, set = null) {
+  learningPracticeSet = set;
   setFilterSelect("resultFilter", []);
   setFilterSelect("originFilter", []);
   document.getElementById("searchInput").value = word;
@@ -1103,7 +1104,8 @@ function updateFilterSelectSummary(id) {
   const summary = !names.length
     ? container.dataset.allText
     : names.length <= 2 ? names.join(", ") : `${names.slice(0, 2).join(", ")} +${names.length - 2}`;
-  const set = id === "resultFilter" && selected.some(input => input.value.startsWith("practice-"))
+  const set = id === "resultFilter" && selected.some(input =>
+    input.value.startsWith("practice-") || input.value === "completed" || input.value === "not-started")
     ? learningPracticeSet : null;
   container.querySelector(".summary-text").textContent = set ? `${summary} · ${practiceSetName(set)}` : summary;
   updateDefaultButtons();
@@ -1265,8 +1267,7 @@ function updateDefaultButtons() {
       const isDefault = sameValues(values, dropdownDefault(id));
       const canSave = validDefault(group, values);
       btn.disabled = isDefault || !canSave;
-      const label = group === "practiceSet" && !canSave ? "Choose a practice set to make it the default"
-        : isDefault ? `Default for ${tabs}` : `Make this the default for ${tabs}`;
+      const label = isDefault ? `Default for ${tabs}` : `Make this the default for ${tabs}`;
       setIconText(btn, isDefault ? "star" : "star-outline", label);
     });
   });
@@ -1304,15 +1305,18 @@ function makeDefault(group, id) {
 }
 
 function clearLearningFilters() {
+  const hadPracticeSet = learningPracticeSet !== null;
   learningPracticeSet = null;
   resetFilterDropdowns(LEARNING_DROPDOWNS);
   document.getElementById("searchInput").value = "";
   window.selectedLetters.clear();
   applyFilter();
+  if (hadPracticeSet && currentItem) renderWordCardStatus();
 }
 
 function updateClearLearningButton() {
   document.getElementById("clearLearningFilters").disabled =
+    learningPracticeSet === null &&
     filterDropdownsAtDefault(LEARNING_DROPDOWNS) &&
     !document.getElementById("searchInput").value.trim() &&
     !window.selectedLetters.size;
@@ -1344,8 +1348,9 @@ function isCompleted(item) {
 
 function matchesResultFilter(w, filter) {
   switch (filter) {
-    case "completed": return isCompleted(w);
-    case "not-started": return !isCompleted(w);
+    case "completed":
+    case "not-started":
+      return (w.covered || learningPractice(w).attempts > 0) === (filter === "completed");
     case "practice-ever-wrong": return practiceGroup(w, learningPractice(w)) === "everWrong";
     case "practice-always-right": return practiceGroup(w, learningPractice(w)) === "alwaysRight";
     case "practice-pending": return practiceGroup(w, learningPractice(w)) === "pending";
@@ -2022,7 +2027,7 @@ function renderCardTips(item) {
 // The last few misspellings from Practice, newest first, each lined up with
 // the right spelling: "dashund  Missing “ch”  · Oct 11"
 function renderPastMistakes(item) {
-  const mistakes = (item?.practice.misspellings || []).slice().reverse();
+  const mistakes = (item ? learningPractice(item).misspellings || [] : []).slice().reverse();
   document.getElementById("pastMistakesSection").hidden = !mistakes.length;
   document.getElementById("pastMistakes").replaceChildren(...mistakes.map(m => {
     const steps = spellingDiff(item.word, m.typed);
@@ -2109,6 +2114,9 @@ function clearCovered() {
 function renderWordCardStatus() {
   const clearBtn = document.getElementById("clearCoveredBtn");
   const history = document.getElementById("practiceHistory");
+  document.getElementById("practiceHistoryLabel").textContent = learningPracticeSet
+    ? `Practice history · ${practiceSetName(learningPracticeSet)}`
+    : "Practice history";
   clearBtn.hidden = !currentItem?.covered;
   renderPastMistakes(currentItem);
   if (!currentItem) {
@@ -2116,7 +2124,7 @@ function renderWordCardStatus() {
     return;
   }
 
-  const p = currentItem.practice;
+  const p = learningPractice(currentItem);
   history.innerHTML = "";
   if (!p.attempts) {
     history.textContent = "Not practiced yet";
@@ -2400,20 +2408,14 @@ function statsScopeAndLevelWords() {
   return words.filter(w => inScopes(w, scopes) && levels.includes(w.difficulty));
 }
 
-function statsWords() {
-  return statsScopeAndLevelWords().filter(w =>
-    !statsLetters.size || statsLetters.has(firstLetter(w.word))
-  );
-}
-
-function renderStatsLetters() {
+function renderStatsLetters(pool) {
   const container = document.getElementById("statsLetterFilter");
   if (!container) return;
   container.innerHTML = "";
   updateLetterSummary("statsLetterFilter", statsLetters);
 
   const counts = {};
-  statsScopeAndLevelWords().forEach(w => {
+  pool.forEach(w => {
     const letter = firstLetter(w.word);
     counts[letter] = (counts[letter] || 0) + 1;
   });
@@ -2430,7 +2432,7 @@ function renderStatsLetters() {
     return btn;
   };
 
-  add("All", !statsLetters.size, statsScopeAndLevelWords().length, () => {
+  add("All", !statsLetters.size, pool.length, () => {
     statsLetters.clear();
     renderStats();
   }).classList.add("all-btn");
@@ -2460,26 +2462,14 @@ function copyStatsFiltersToLearning() {
   document.getElementById("searchInput").value = "";
 }
 
-function renderStats() {
-  const container = document.getElementById("statsContent");
-  if (!container) return;
-
-  renderStatsLetters();
-  const scopeWords = statsWords();
-  const set = statsPracticeSet();
-  const practiceWords = set ? scopeWords.map(word => ({ ...word, practice: practiceRecord(word, set) })) : scopeWords;
-  const levels = ["one", "two", "three"];
-  const scopeLabel = scopeNames("statsScopeFilter") || "No scope";
-  const lettersLabel = statsLetters.size ? ` · Letters ${[...statsLetters].sort().join(", ")}` : "";
-
-  // ---- Learning ----
-  const lc = learningCounts(scopeWords);
+function learningStatsHtml(words, levels) {
+  const lc = learningCounts(words);
   const learningSegments = c => [
     { count: c.completed, cls: "seg-covered", label: "Completed" },
     { count: c.notStarted, cls: "seg-empty", label: "Not started" }
   ];
   const learningRows = levels.map(level => {
-    const c = learningCounts(scopeWords.filter(w => w.difficulty === level));
+    const c = learningCounts(words.filter(w => w.difficulty === level));
     if (!c.total) return "";
     return `
       <div class="mini-bar-row">
@@ -2491,8 +2481,49 @@ function renderStats() {
       </div>`;
   }).join("");
 
+  return `
+    <section class="stats-col" aria-label="Learning">
+      <div class="stats-col-header learning"><h2 class="stats-heading">${iconSvg("book")}Learning</h2></div>
+      <div class="stat-grid">
+        ${statTile("Total words", lc.total)}
+        ${statTile(`${iconSvg("check")}Completed`, lc.completed, "var(--covered)", "completed")}
+        ${statTile(`${iconSvg("hourglass")}Not started`, lc.notStarted, null, "not-started")}
+        ${statTile(`${iconSvg("flag")}Marked for correction`, lc.correction, "var(--accent-hover)", "correction")}
+      </div>
+      <div class="stat-section">
+        <h3>Overall</h3>
+        ${stackBarHtml(learningSegments(lc), lc.total, false)}
+        <div class="stack-legend">
+          <div class="legend-item"><span class="legend-swatch" style="background:var(--covered)"></span>Completed — <strong>${lc.completed}</strong></div>
+          <div class="legend-item"><span class="legend-swatch" style="background:var(--border-strong)"></span>Not started — <strong>${lc.notStarted}</strong></div>
+          <div class="legend-item">${lc.total ? Math.round((lc.completed / lc.total) * 100) : 0}% completed</div>
+        </div>
+      </div>
+      <div class="stat-section">
+        <h3>By difficulty</h3>
+        <div class="mini-bars">${learningRows || `<div class="stats-empty">No words.</div>`}</div>
+      </div>
+    </section>`;
+}
+
+function renderStats() {
+  const container = document.getElementById("statsContent");
+  if (!container) return;
+
+  const set = statsPracticeSet();
+  const showLearning = set === INITIAL_PRACTICE_SET;
+  const pool = statsScopeAndLevelWords();
+  renderStatsLetters(pool);
+  const scopeWords = statsLetters.size ? pool.filter(w => statsLetters.has(firstLetter(w.word))) : pool;
+  const practiceWords = scopeWords.map(word => ({ ...word, practice: practiceRecord(word, set) }));
+  const levels = ["one", "two", "three"];
+  const scopeLabel = scopeNames("statsScopeFilter") || "No scope";
+  const lettersLabel = statsLetters.size ? ` · Letters ${[...statsLetters].sort().join(", ")}` : "";
+
   // ---- Practice ----
   const pc = practiceCounts(practiceWords);
+  const practicedCount = pc.alwaysRight + pc.everWrong;
+  const scopeCount = showLearning ? pc.total : practicedCount;
   const accuracy = pc.attempts ? Math.round((pc.correctAttempts / pc.attempts) * 100) : 0;
   const practiceSegments = c => [
     { count: c.alwaysRight, cls: "seg-correct", label: "Always right" },
@@ -2525,10 +2556,7 @@ function renderStats() {
     : `<div class="stats-empty">No misspelled words yet.</div>`;
 
   const monthAgo = Date.now() - SESSIONS_MONTH_DAYS * DAY_MS;
-  const allSessions = practiceSessions().filter(s => {
-    const sessionSet = savedPracticeSet(s);
-    return sessionSet && (!set || sessionSet === set);
-  });
+  const allSessions = practiceSessions().filter(s => savedPracticeSet(s) === set);
   const sessions = sessionsView === "month"
     ? allSessions.filter(s => new Date(s.at) >= monthAgo).reverse()
     : allSessions.slice(-RECENT_SESSIONS).reverse();
@@ -2556,37 +2584,16 @@ function renderStats() {
     : `<div class="stats-empty">${sessionsView === "month" ? `No tests in the past ${SESSIONS_MONTH_DAYS} days.` : "Finish a Practice test to see it here."}</div>`;
 
   container.innerHTML = `
-    <div class="stats-scope">${lc.total} words · ${escapeHtml(scopeLabel)} · ${escapeHtml(difficultySummary("statsDifficultyFilter"))}${escapeHtml(lettersLabel)}</div>
+    <div class="stats-scope">${scopeCount} ${scopeCount === 1 ? "word" : "words"}${showLearning ? "" : " practiced"} · ${escapeHtml(scopeLabel)} · ${escapeHtml(difficultySummary("statsDifficultyFilter"))}${escapeHtml(lettersLabel)}</div>
     ${activitySectionHtml(scopeWords, set)}
 
-    <div class="stats-columns">
-      <section class="stats-col" aria-label="Learning">
-        <div class="stats-col-header learning"><h2 class="stats-heading">${iconSvg("book")}Learning</h2></div>
-        <div class="stat-grid">
-          ${statTile("Total words", lc.total)}
-          ${statTile(`${iconSvg("check")}Completed`, lc.completed, "var(--covered)", "completed")}
-          ${statTile(`${iconSvg("hourglass")}Not started`, lc.notStarted, null, "not-started")}
-          ${statTile(`${iconSvg("flag")}Marked for correction`, lc.correction, "var(--accent-hover)", "correction")}
-        </div>
-        <div class="stat-section">
-          <h3>Overall</h3>
-          ${stackBarHtml(learningSegments(lc), lc.total, false)}
-          <div class="stack-legend">
-            <div class="legend-item"><span class="legend-swatch" style="background:var(--covered)"></span>Completed — <strong>${lc.completed}</strong></div>
-            <div class="legend-item"><span class="legend-swatch" style="background:var(--border-strong)"></span>Not started — <strong>${lc.notStarted}</strong></div>
-            <div class="legend-item">${lc.total ? Math.round((lc.completed / lc.total) * 100) : 0}% completed</div>
-          </div>
-        </div>
-        <div class="stat-section">
-          <h3>By difficulty</h3>
-          <div class="mini-bars">${learningRows || `<div class="stats-empty">No words.</div>`}</div>
-        </div>
-      </section>
+    <div class="stats-columns${showLearning ? " with-learning" : ""}">
+      ${showLearning ? learningStatsHtml(practiceWords, levels) : ""}
 
       <section class="stats-col" aria-label="Practice">
         <div class="stats-col-header practice"><h2 class="stats-heading">${iconSvg("pen")}Practice</h2></div>
         <div class="stat-grid">
-          ${statTile(`${iconSvg("pen")}Words practiced`, pc.alwaysRight + pc.everWrong, null, null, "", `of ${pc.total} words`)}
+          ${statTile(`${iconSvg("pen")}Words practiced`, practicedCount, null, null, "", `of ${pc.total} words`)}
           ${statTile(`${iconSvg("hourglass")}Not attempted`, pc.pending, null, "practice-pending")}
           ${statTile(`${iconSvg("check-circle")}Always right`, pc.alwaysRight, "var(--success)", "practice-always-right", "", "never spelled wrong")}
           ${statTile(`${iconSvg("alert")}Ever spelled wrong`, pc.everWrong, "var(--warning)", "practice-ever-wrong", "",
@@ -2609,13 +2616,13 @@ function renderStats() {
         </div>
         <div class="stat-section">
           <h3>By difficulty</h3>
-          <div class="mini-bars">${practiceRows || `<div class="stats-empty">No words.</div>`}</div>
+          <div class="mini-bars">${practiceRows || `<div class="stats-empty">No words match these filters.</div>`}</div>
         </div>
         <div class="stat-section">
           <h3>Most missed words</h3>
           <div class="missed-list">${missedHtml}</div>
         </div>
-        ${typeof patternStatsHtml === "function" ? patternStatsHtml(practiceWords) : ""}
+        ${typeof patternStatsHtml === "function" ? patternStatsHtml(practiceWords, set) : ""}
         <div class="stat-section">
           <div class="stat-section-head">
             <h3>Recent tests</h3>
@@ -2631,7 +2638,7 @@ function renderStats() {
     </div>
   `;
 
-  wireActivity(container);
+  wireActivity(container, set);
   wireSessionsToggle(container);
   if (typeof wirePatternStats === "function") wirePatternStats(container, scopeWords, practiceWords, set);
 
@@ -2639,7 +2646,7 @@ function renderStats() {
     const open = () => {
       copyStatsFiltersToLearning();
       const filter = tile.dataset.filter;
-      showFilteredResults(filter, filter.startsWith("practice-") ? set : null);
+      showFilteredResults(filter, set);
     };
     tile.addEventListener("click", open);
     tile.addEventListener("keydown", event => {
@@ -2652,15 +2659,15 @@ function renderStats() {
   container.querySelectorAll(".missed-word").forEach(btn => {
     btn.addEventListener("click", () => {
       copyStatsFiltersToLearning();
-      showWordInLearning(btn.dataset.word);
+      showWordInLearning(btn.dataset.word, set);
     });
   });
 }
 
 /* ---------------------------
-   Stats: activity by day or week. A word is completed when it is first opened
-   on the Learning card or first attempted in Practice. Its completion date is
-   the earlier of coveredAt and practice.days; attempts use every practice day.
+   Stats: activity by day or week. In Foundations a word is completed when it
+   is opened on the Learning card or first attempted in Foundations. Attempts
+   use the selected set's practice days.
    Dates were only recorded from TRACKING_START on, so older activity is
    counted separately.
 --------------------------- */
@@ -2727,6 +2734,7 @@ const NEW_WORD_DAYS = 7;
 // right (practiced before, never wrong).
 function activityPeriods(list, set) {
   const { from, to } = activityRange();
+  const showLearning = set === INITIAL_PRACTICE_SET;
   const periods = [];
   const byDay = new Map();
   for (let day = from; day <= to; day++) {
@@ -2742,14 +2750,11 @@ function activityPeriods(list, set) {
 
   const undated = { learned: 0, attempts: 0 };
   list.forEach(w => {
-    const p = set ? practiceRecord(w, set) : w.practice;
+    const p = practiceRecord(w, set);
     const days = p.days || [];
-    const coveredDay = w.covered && w.coveredAt ? dayNumber(new Date(w.coveredAt)) : null;
-    const practiceDays = w.practice.days || [];
-    const firstPracticeDay = practiceDays.length ? Math.min(...practiceDays) : null;
-    const completionDays = [coveredDay, firstPracticeDay].filter(day => day !== null);
-    const completedDay = completionDays.length ? Math.min(...completionDays) : null;
-    if (isCompleted(w)) {
+    const coveredDay = showLearning && w.covered && w.coveredAt ? dayNumber(new Date(w.coveredAt)) : null;
+    if (showLearning && (w.covered || p.attempts)) {
+      const completedDay = coveredDay === null && !days.length ? null : Math.min(coveredDay ?? Infinity, ...days);
       if (completedDay === null) undated.learned++;
       else if (byDay.has(completedDay)) byDay.get(completedDay).learned++;
     }
@@ -2766,13 +2771,12 @@ function activityPeriods(list, set) {
       seen++;
       if (history[i] === "w") missed++;
     }
-    const learnedDay = w.covered && w.coveredAt ? dayNumber(new Date(w.coveredAt)) : null;
     days.forEach((day, i) => {
       const result = history[offset + i];
       const period = byDay.get(day);
       if (period) {
         if (!period.practiced.has(w)) {
-          const isNew = !seen || (learnedDay !== null && day - learnedDay < NEW_WORD_DAYS);
+          const isNew = !seen || (coveredDay !== null && day - coveredDay < NEW_WORD_DAYS);
           period[isNew ? "fresh" : missed ? "missed" : "solid"]++;
         }
         period.practiced.add(w);
@@ -2826,12 +2830,14 @@ function activityChartFrame(title, legend, plotLabel, groups, canMoveForward) {
     </div>`;
 }
 
-function activityChartHtml(periods, canMoveForward) {
-  const max = Math.max(1, ...periods.flatMap(p => ACTIVITY_SERIES.map(s => s.value(p))));
+function activityChartHtml(periods, canMoveForward, set) {
+  const showLearning = set === INITIAL_PRACTICE_SET;
+  const series = showLearning ? ACTIVITY_SERIES : ACTIVITY_SERIES.slice(1);
+  const max = Math.max(1, ...periods.flatMap(p => series.map(s => s.value(p))));
   const labelEvery = Math.ceil(periods.length / 10);
   const showValues = periods.length <= 14;
   const groups = periods.map((period, i) => {
-    const bars = ACTIVITY_SERIES.map(s => {
+    const bars = series.map(s => {
       const v = s.value(period);
       const height = v ? Math.max(2, Math.round((v / max) * 100)) : 0;
       const bar = s.key === "practiced"
@@ -2844,7 +2850,7 @@ function activityChartHtml(periods, canMoveForward) {
             ${bar}
           </div>`;
     }).join("");
-    const time = timeByDay(period.start, period.end);
+    const time = timeByDay(period.start, period.end, set);
     const learningSeconds = time.reduce((n, d) => n + d.learning, 0);
     const practiceSeconds = time.reduce((n, d) => n + d.practice, 0);
     const tip = [period.learned, period.practiced.size, period.attempts, period.correct, period.wrong,
@@ -2855,15 +2861,18 @@ function activityChartHtml(periods, canMoveForward) {
         <span class="act-x">${i % labelEvery === 0 ? escapeHtml(periodText(period, false)) : ""}</span>
       </div>`;
   }).join("");
-  const legend = [ACTIVITY_SERIES[0], ...PRACTICE_KINDS].map(s =>
+  const legendItems = showLearning ? [ACTIVITY_SERIES[0], ...PRACTICE_KINDS] : PRACTICE_KINDS;
+  const legend = legendItems.map(s =>
     `<span class="act-legend-item"><span class="act-swatch" style="background:${s.color}"></span>${s.name}</span>`).join("");
-  return activityChartFrame(`Words completed and practiced per ${activityView.group}`, legend,
-    `Words completed and practiced per ${activityView.group}, with practiced split into new words, ever spelled wrong and always right; the table below lists every value`,
+  const title = `Words ${showLearning ? "completed and practiced" : "practiced"} per ${activityView.group}`;
+  return activityChartFrame(title, legend,
+    `${title}, with practiced split into new words, ever spelled wrong and always right; the table below lists every value`,
     groups, canMoveForward);
 }
 
 function activitySectionHtml(list, set) {
   const { periods, undated } = activityPeriods(list, set);
+  const showLearning = set === INITIAL_PRACTICE_SET;
   const { from, to } = activityRange();
   const latestEnd = latestActivityDay();
   const canMoveForward = to < latestEnd;
@@ -2879,11 +2888,15 @@ function activitySectionHtml(list, set) {
   const rows = periods.slice().reverse().map(p => `
     <tr>
       <th scope="row">${escapeHtml(periodText(p, true))}</th>
-      <td>${p.learned}</td><td>${p.practiced.size}</td>${PRACTICE_KINDS.map(k => `<td>${p[k.key]}</td>`).join("")}<td>${p.attempts}</td><td>${p.correct}</td><td>${p.wrong}</td>
+      ${showLearning ? `<td>${p.learned}</td>` : ""}<td>${p.practiced.size}</td>${PRACTICE_KINDS.map(k => `<td>${p[k.key]}</td>`).join("")}<td>${p.attempts}</td><td>${p.correct}</td><td>${p.wrong}</td>
     </tr>`).join("");
   const startText = dayLabel(dayFromInput(TRACKING_START), { month: "short", day: "numeric", year: "numeric" });
-  const note = undated.learned || undated.attempts
-    ? `<p class="act-note">Dates are recorded from ${startText}. ${undated.learned} completed word${undated.learned === 1 ? "" : "s"} and ${undated.attempts} practice attempt${undated.attempts === 1 ? "" : "s"} from before then aren't shown by ${unit.toLowerCase()}.</p>`
+  const undatedCounts = [
+    undated.learned && `${undated.learned} completed word${undated.learned === 1 ? "" : "s"}`,
+    undated.attempts && `${undated.attempts} practice attempt${undated.attempts === 1 ? "" : "s"}`
+  ].filter(Boolean);
+  const note = undatedCounts.length
+    ? `<p class="act-note">Dates are recorded from ${startText}. Activity from before then (${undatedCounts.join(" and ")}) is excluded from the chart.</p>`
     : "";
 
   return `
@@ -2906,18 +2919,18 @@ function activitySectionHtml(list, set) {
         </div>
       </div>
       <div class="act-range-text">${escapeHtml(dayLabel(from, { month: "short", day: "numeric", year: "numeric" }))}${from === to ? "" : ` – ${escapeHtml(dayLabel(to, { month: "short", day: "numeric", year: "numeric" }))}`}</div>
-      ${activityView.chart === "time" ? timeViewHtml(periods, unit, canMoveForward) : `
+      ${activityView.chart === "time" ? timeViewHtml(periods, unit, canMoveForward, set) : `
       <div class="stat-grid act-tiles">
-        ${statTile(`${iconSvg("check")}Words completed`, learned)}
+        ${showLearning ? statTile(`${iconSvg("check")}Words completed`, learned) : ""}
         ${statTile(`${iconSvg("pen")}Words practiced`, practicedWords)}
         ${statTile("Attempts", attempts)}
         ${statTile(`${iconSvg("target")}Accuracy`, attempts ? `${Math.round((correct / attempts) * 100)}%` : "—")}
       </div>
-      ${activityChartHtml(periods, canMoveForward)}
+      ${activityChartHtml(periods, canMoveForward, set)}
       <details class="act-table-wrap">
         <summary>Show as a table</summary>
         <table class="act-table">
-          <thead><tr><th scope="col">${unit}</th><th scope="col">Completed</th><th scope="col">Practiced</th>${PRACTICE_KINDS.map(k => `<th scope="col">${k.name}</th>`).join("")}<th scope="col">Attempts</th><th scope="col">✓</th><th scope="col">✗</th></tr></thead>
+          <thead><tr><th scope="col">${unit}</th>${showLearning ? '<th scope="col">Completed</th>' : ""}<th scope="col">Practiced</th>${PRACTICE_KINDS.map(k => `<th scope="col">${k.name}</th>`).join("")}<th scope="col">Attempts</th><th scope="col">✓</th><th scope="col">✗</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
       </details>
@@ -2926,8 +2939,8 @@ function activitySectionHtml(list, set) {
 }
 
 /* ---------------------------
-   Stats: the Time view of Activity. Comes from the time log, which covers
-   everything she did whatever the Stats filters say.
+   Stats: the Time view uses whole sittings from the selected practice set.
+   Learning sittings appear in Foundations.
 --------------------------- */
 const SITTING_NAMES = { learning: `${iconSvg("book")}Learning`, practice: `${iconSvg("pen")}Practice` };
 const TIME_SERIES = [
@@ -2959,13 +2972,12 @@ function timeSplit(learning, practice) {
 
 // Newest day first: [{ day, learning, practice, sittings }] with learning and
 // practice in seconds, sittings in order
-function timeByDay(from, to) {
-  const set = statsPracticeSet();
+function timeByDay(from, to, set) {
   const days = new Map();
   Object.values(timeLog())
     .sort((a, b) => String(a.startedAt).localeCompare(String(b.startedAt)))
     .forEach(sitting => {
-      if (set && sitting.kind === "practice" && savedPracticeSet(sitting) !== set) return;
+      if (sitting.kind === "learning" ? set !== INITIAL_PRACTICE_SET : savedPracticeSet(sitting) !== set) return;
       const day = dayNumber(new Date(sitting.startedAt));
       if (day < from || day > to) return;
       if (!days.has(day)) days.set(day, { day, learning: 0, practice: 0, sittings: [] });
@@ -2977,8 +2989,8 @@ function timeByDay(from, to) {
 }
 
 // Learning and Practice seconds for one bar, plus its days
-function periodTime(period) {
-  const days = timeByDay(period.start, period.end);
+function periodTime(period, set) {
+  const days = timeByDay(period.start, period.end, set);
   return {
     days,
     learning: days.reduce((n, d) => n + d.learning, 0),
@@ -2994,13 +3006,13 @@ function shortDuration(seconds) {
 
 // The Time view of the Activity chart: a Learning bar and a Practice bar for
 // every day or week, laid out like the words chart
-function timeChartHtml(periods, canMoveForward) {
-  const times = periods.map(periodTime);
-  const max = Math.max(1, ...times.flatMap(t => TIME_SERIES.map(s => t[s.key])));
+function timeChartHtml(periods, times, canMoveForward, showLearning) {
+  const series = showLearning ? TIME_SERIES : TIME_SERIES.slice(1);
+  const max = Math.max(1, ...times.flatMap(t => series.map(s => t[s.key])));
   const labelEvery = Math.ceil(periods.length / 10);
   const showValues = periods.length <= 14;
   const groups = periods.map((period, i) => {
-    const bars = TIME_SERIES.map(s => {
+    const bars = series.map(s => {
       const v = times[i][s.key];
       const height = v ? Math.max(2, Math.round((v / max) * 100)) : 0;
       return `
@@ -3015,15 +3027,17 @@ function timeChartHtml(periods, canMoveForward) {
         <span class="act-x">${i % labelEvery === 0 ? escapeHtml(periodText(period, false)) : ""}</span>
       </div>`;
   }).join("");
-  const legend = TIME_SERIES.map(s =>
+  const legend = series.map(s =>
     `<span class="act-legend-item"><span class="act-swatch" style="background:${s.color}"></span>${s.name}</span>`).join("");
-  return activityChartFrame(`Time per ${activityView.group}`, legend,
-    `Time spent on learning and practice per ${activityView.group}; the table below lists every value`,
+  const title = `${showLearning ? "Time" : "Practice time"} per ${activityView.group}`;
+  return activityChartFrame(title, legend,
+    `${title}; the table below lists every value`,
     groups, canMoveForward);
 }
 
-function timeViewHtml(periods, unit, canMoveForward) {
-  const times = periods.map(periodTime);
+function timeViewHtml(periods, unit, canMoveForward, set) {
+  const showLearning = set === INITIAL_PRACTICE_SET;
+  const times = periods.map(period => periodTime(period, set));
   const sum = key => times.reduce((n, t) => n + t[key], 0);
   const learning = sum("learning");
   const practice = sum("practice");
@@ -3031,20 +3045,20 @@ function timeViewHtml(periods, unit, canMoveForward) {
   const rows = periods.map((p, i) => `
     <tr>
       <th scope="row">${escapeHtml(periodText(p, true))}</th>
-      <td>${duration(times[i].learning + times[i].practice)}</td><td>${duration(times[i].learning)}</td><td>${duration(times[i].practice)}</td><td>${times[i].sittings}</td>
+      ${showLearning ? `<td>${duration(times[i].learning + times[i].practice)}</td><td>${duration(times[i].learning)}</td>` : ""}<td>${duration(times[i].practice)}</td><td>${times[i].sittings}</td>
     </tr>`).reverse().join("");
   return `
       <div class="stat-grid act-tiles">
-        ${statTile(`${iconSvg("clock")}Total`, duration(learning + practice))}
-        ${statTile(`${iconSvg("book")}Learning`, duration(learning))}
+        ${showLearning ? statTile(`${iconSvg("clock")}Total`, duration(learning + practice)) : ""}
+        ${showLearning ? statTile(`${iconSvg("book")}Learning`, duration(learning)) : ""}
         ${statTile(`${iconSvg("pen")}Practice`, duration(practice))}
         ${statTile("Sittings", sum("sittings"))}
       </div>
-      ${timeChartHtml(periods, canMoveForward)}
+      ${timeChartHtml(periods, times, canMoveForward, showLearning)}
       <details class="act-table-wrap">
         <summary>Show as a table</summary>
         <table class="act-table">
-          <thead><tr><th scope="col">${unit}</th><th scope="col">Total</th><th scope="col">Learning</th><th scope="col">Practice</th><th scope="col">Sittings</th></tr></thead>
+          <thead><tr><th scope="col">${unit}</th>${showLearning ? '<th scope="col">Total</th><th scope="col">Learning</th>' : ""}<th scope="col">Practice</th><th scope="col">Sittings</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
       </details>`;
@@ -3052,9 +3066,9 @@ function timeViewHtml(periods, unit, canMoveForward) {
 
 // Tooltip for a Time bar: the total, then every sitting of a single day, or
 // each day's total for a week
-function timeTipHtml(col) {
+function timeTipHtml(col, set) {
   const period = { start: Number(col.dataset.start), end: Number(col.dataset.end) };
-  const { days, learning, practice } = periodTime(period);
+  const { days, learning, practice } = periodTime(period, set);
   const time = iso => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
   const lines = !days.length ? `<div class="act-tip-row">No time recorded</div>` : `
     <div class="act-tip-row"><strong>${formatDuration(learning + practice)}</strong> ${timeSplit(learning, practice)}</div>
@@ -3125,7 +3139,7 @@ function wireActivitySwipe(plot, shiftRange) {
   plot.addEventListener("touchcancel", () => { start = null; }, { passive: true });
 }
 
-function wireActivity(container) {
+function wireActivity(container, set) {
   container.querySelectorAll(".act-toggle [data-group]").forEach(btn =>
     btn.addEventListener("click", () => { activityView.group = btn.dataset.group; activityView.offset = 0; renderStats(); }));
   container.querySelectorAll(".act-toggle [data-chart]").forEach(btn =>
@@ -3179,6 +3193,7 @@ function wireActivity(container) {
       if (!event.target.closest(".act-col")) tip.hidden = true;
     });
   }
+  tip.hidden = true;
   container.querySelector("#activityPrevious").addEventListener("click", event =>
     shiftRange(-1, event.detail === 0 ? event.currentTarget.id : null));
   container.querySelector("#activityNext").addEventListener("click", event =>
@@ -3194,7 +3209,7 @@ function wireActivity(container) {
   };
   const show = col => {
     if (!col.dataset.tip) {
-      tip.innerHTML = timeTipHtml(col);
+      tip.innerHTML = timeTipHtml(col, set);
       place(col);
       return;
     }
@@ -3215,8 +3230,8 @@ function wireActivity(container) {
       line.append(key, strong, document.createTextNode(` ${series.name.toLowerCase()}${detail}`));
       return line;
     };
+    if (set === INITIAL_PRACTICE_SET) tip.append(row(ACTIVITY_SERIES[0], learned, ""));
     tip.append(
-      row(ACTIVITY_SERIES[0], learned, ""),
       row(ACTIVITY_SERIES[1], practiced, ` · ${attempts} attempt${attempts === "1" ? "" : "s"}, ${correct} right, ${wrong} wrong`),
       ...PRACTICE_KINDS.map((k, i) => {
         const line = row(k, kinds[i], "");
