@@ -3,40 +3,43 @@ from firebase_admin import credentials, firestore
 import glob
 import json
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from progress_layout import (DOC_LIMIT_BYTES, PART_PREFIX, RESULTS_PREFIX, USER_ID, assemble_progress,
                              doc_size, is_progress_doc)
 
 BACKUP_DIR = "backup_progress_2027"
-SNAPSHOT_PATTERN = "progress_nikku_snapshot_*.json"
+SNAPSHOT_PREFIX = "progress_nikku_snapshot_"
+SNAPSHOT_PATTERN = f"{SNAPSHOT_PREFIX}*.json"
+SNAPSHOT_TIME_FORMAT = "%Y-%m-%d_%H-%M-%S"
 # Saved practice results from the Practice tab, all in one file, rewritten when they change
 SAVED_RESULTS_FILE = "saved_results_nikku.json"
-KEEP_DAYS = 7  # older snapshots are deleted (they stay in git history)
+KEEP_SNAPSHOTS = 5
 WARN_AT = 0.7  # warn when any progress document passes 70% of Firestore's 1 MB limit
 
 
-def snapshot_time(path):
-    """The UTC time in a snapshot's name, e.g. ..._2026-11-06_12-21-12.json"""
-    stamp = os.path.basename(path)[len("progress_nikku_snapshot_"):-len(".json")]
-    return datetime.strptime(stamp, "%Y-%m-%d_%H-%M-%S").replace(tzinfo=timezone.utc)
-
-
-def prune_old_snapshots(backup_dir=BACKUP_DIR, keep_days=KEEP_DAYS, now=None):
-    """Delete snapshots older than `keep_days`. The newest one is always kept, so
-    a quiet stretch (no changes, so no new snapshots) never leaves none."""
-    cutoff = (now or datetime.now(timezone.utc)) - timedelta(days=keep_days)
-    snapshots = sorted(glob.glob(os.path.join(backup_dir, SNAPSHOT_PATTERN)))
-    removed = []
-    for path in snapshots[:-1]:
+def list_snapshots(backup_dir):
+    """List dated progress snapshots in chronological order."""
+    snapshots = []
+    for path in glob.glob(os.path.join(backup_dir, SNAPSHOT_PATTERN)):
+        stamp = os.path.basename(path)[len(SNAPSHOT_PREFIX):-len(".json")]
         try:
-            old = snapshot_time(path) < cutoff
+            timestamp = datetime.strptime(stamp, SNAPSHOT_TIME_FORMAT)
         except ValueError:
-            continue  # not a name this script wrote: leave it alone
-        if old:
-            os.remove(path)
-            removed.append(os.path.basename(path))
-    print(f"Kept {len(snapshots) - len(removed)} snapshot(s) from the last {keep_days} days; "
+            continue
+        if os.path.isfile(path):
+            snapshots.append((timestamp, path))
+    return [path for _, path in sorted(snapshots)]
+
+
+def prune_old_snapshots(backup_dir=BACKUP_DIR):
+    """Keep the newest five progress snapshots regardless of age."""
+    snapshots = list_snapshots(backup_dir)
+    removed = []
+    for path in snapshots[:-KEEP_SNAPSHOTS]:
+        os.remove(path)
+        removed.append(os.path.basename(path))
+    print(f"Kept {len(snapshots) - len(removed)} snapshot(s), up to {KEEP_SNAPSHOTS}; "
           f"removed {len(removed)} older" + (": " + ", ".join(removed) if removed else ""))
     return removed
 
@@ -93,7 +96,7 @@ def main():
 
     # A new snapshot only if something changed since the last one
     os.makedirs(BACKUP_DIR, exist_ok=True)
-    previous = sorted(glob.glob(os.path.join(BACKUP_DIR, SNAPSHOT_PATTERN)))
+    previous = list_snapshots(BACKUP_DIR)
     unchanged = False
     if previous:
         with open(previous[-1], encoding="utf-8") as f:
@@ -101,14 +104,13 @@ def main():
     if unchanged:
         print("No changes since", os.path.basename(previous[-1]), "- no new snapshot")
     else:
-        timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%d_%H-%M-%S")  # Windows-safe
-        filename = os.path.join(BACKUP_DIR, f"progress_nikku_snapshot_{timestamp}.json")
+        timestamp = datetime.now(timezone.utc).strftime(SNAPSHOT_TIME_FORMAT)
+        filename = os.path.join(BACKUP_DIR, f"{SNAPSHOT_PREFIX}{timestamp}.json")
         with open(filename, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=2, ensure_ascii=False)
         print("✅ Snapshot saved:", filename)
 
-    # Only the last week is kept
-    prune_old_snapshots()
+    prune_old_snapshots(BACKUP_DIR)
 
 
 if __name__ == "__main__":
