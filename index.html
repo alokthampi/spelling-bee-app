@@ -2224,14 +2224,6 @@
       color-scheme: dark;
     }
     .act-custom { display: flex; align-items: center; gap: 6px; color: var(--text-tertiary); font-size: 13px; flex-wrap: wrap; }
-    .act-range-nav { display: inline-flex; gap: 4px; }
-    .act-range-nav button {
-      width: 42px; min-height: 42px; padding: 0; font: inherit; font-size: 27px; line-height: 1;
-      color: var(--text); background: var(--bg-inset); border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer;
-    }
-    .act-range-nav button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-hover); }
-    .act-range-nav button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-    .act-range-nav button:disabled { opacity: .45; cursor: not-allowed; }
     .act-range-text { font-size: 13px; color: var(--text-tertiary); margin-bottom: 12px; }
     .act-tiles { grid-template-columns: repeat(2, 1fr); }
     @media (min-width: 700px) { .act-tiles { grid-template-columns: repeat(4, 1fr); } }
@@ -2240,8 +2232,17 @@
     .act-legend { display: flex; gap: 14px; font-size: 12px; color: var(--text-secondary); }
     .act-legend-item { display: inline-flex; align-items: center; gap: 6px; }
     .act-swatch { width: 10px; height: 10px; border-radius: 2px; }
+    .act-chart-body { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px; }
+    .act-chart-arrow {
+      display: grid; place-items: center; width: 44px; height: 44px; padding: 0; font: inherit; font-size: 27px; line-height: 1;
+      color: var(--text); background: var(--bg-inset); border: 1px solid var(--border); border-radius: var(--radius-sm);
+      cursor: pointer; touch-action: manipulation;
+    }
+    .act-chart-arrow:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-hover); }
+    .act-chart-arrow:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .act-chart-arrow:disabled { opacity: .45; cursor: not-allowed; }
     .act-plot {
-      display: flex; align-items: stretch; gap: 6px; height: 190px; overflow-x: auto;
+      display: flex; align-items: stretch; gap: clamp(3px, 1vw, 6px); height: 190px; overflow-x: auto;
       border-bottom: 1px solid var(--border-strong); padding-top: 18px;
     }
     .act-col { flex: 1 1 0; min-width: 18px; display: flex; flex-direction: column; align-items: center; outline: none; cursor: default; }
@@ -2253,7 +2254,7 @@
     .act-col:hover .act-bar, .act-col:focus-visible .act-bar { filter: brightness(1.2); }
     .act-col:hover, .act-col:focus-visible { background: var(--bg-inset); border-radius: 4px 4px 0 0; }
     .act-value { font-size: 11px; font-weight: 600; color: var(--text-secondary); margin-bottom: 3px; }
-    .act-x { height: 18px; margin-top: 4px; font-size: 10px; color: var(--text-tertiary); white-space: nowrap; }
+    .act-x { height: 24px; max-width: 100%; margin-top: 4px; font-size: 10px; line-height: 12px; color: var(--text-tertiary); text-align: center; }
     .act-tip {
       position: absolute; z-index: 50; pointer-events: none; padding: 6px 10px; font-size: 12px;
       color: var(--text-secondary); background: var(--bg-inset); border: 1px solid var(--border-strong);
@@ -2381,7 +2382,7 @@
     @media (min-width: 700px) {
       .difficulty-bar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       .field-search { grid-column: span 2; }
-      .stats-columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+      .stats-columns.with-learning { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
       .word-list { max-height: 42vh; }
       .stat-grid { grid-template-columns: repeat(4, 1fr); }
     }
@@ -2876,7 +2877,7 @@
       <div class="label">Part of Speech</div>
       <div id="pos">—</div>
 
-      <div class="label">Practice history</div>
+      <div class="label" id="practiceHistoryLabel">Practice history</div>
       <div id="practiceHistory" class="practice-history">—</div>
 
       <div id="pastMistakesSection" hidden>
@@ -2904,13 +2905,15 @@
     <div class="difficulty-bar practice-filters" id="practiceFilters">
       <div class="field field-set">
         <label class="field-label" for="practiceSetFilter">Practice set</label>
-        <!-- Which results this practice counts towards (practice.js). Regional is the main set and gets every answer; School and Class also keep their own. -->
         <details class="multi-select set-select" id="practiceSetFilter">
-          <summary>Regional</summary>
+          <summary>Foundations</summary>
           <div class="multi-select-menu">
-            <label class="multi-select-option" title="Main results: every answer counts here"><input type="radio" name="practiceSetFilter" value="regional" checked />Regional</label>
+            <label class="multi-select-option"><input type="radio" name="practiceSetFilter" value="initial" checked />Foundations</label>
             <label class="multi-select-option"><input type="radio" name="practiceSetFilter" value="school" />School</label>
-            <label class="multi-select-option"><input type="radio" name="practiceSetFilter" value="class" />Class</label>
+            <label class="multi-select-option"><input type="radio" name="practiceSetFilter" value="district" />District</label>
+            <label class="multi-select-option"><input type="radio" name="practiceSetFilter" value="regional" />Regional</label>
+            <label class="multi-select-option"><input type="radio" name="practiceSetFilter" value="national" />National</label>
+            <button type="button" class="filter-default-btn"></button>
           </div>
         </details>
       </div>
@@ -3055,7 +3058,7 @@
               <button type="button" class="link-btn" id="parentCancelBtn">Cancel</button>
             </form>
           </dialog>
-          <p class="practice-hint mode-hint">Tap to include or leave out a group. Completed in Learning = opened on the Learning card or practised in any set, and not practised yet in the picked set; in Regional it unlocks at 50 words. Ever spelled wrong = wrong in any attempt, even if right since.</p>
+          <p class="practice-hint mode-hint">Tap to include or leave out a group. <span id="practiceLearnedHint">Completed in Learning = opened on the Learning card or practised in any set, and not practised yet in Foundations. It unlocks at 50 words.</span> Ever spelled wrong = wrong in any attempt in the picked set, even if right since.</p>
           <p class="practice-hint" id="lockOffNote" hidden><svg class="ic" aria-hidden="true"><use href="#i-unlock"/></svg>50-word lock is off for the next test. <button type="button" class="link-btn" id="lockOnBtn">Turn it back on</button></p>
           <label class="correction-toggle" for="practiceShuffle">
             <input id="practiceShuffle" type="checkbox" checked />
@@ -3235,17 +3238,18 @@
     <div class="difficulty-bar practice-filters" id="statsFilters">
       <div class="field field-set">
         <label class="field-label" for="statsSetFilter">Practice set</label>
-        <!-- Which practice set the Practice figures and Recent tests show (app.js) -->
         <details class="multi-select set-select" id="statsSetFilter">
-          <summary>Regional</summary>
+          <summary>Foundations</summary>
           <div class="multi-select-menu">
-            <label class="multi-select-option" title="Main results: every answer counts here"><input type="radio" name="statsSetFilter" value="regional" checked />Regional</label>
+            <label class="multi-select-option"><input type="radio" name="statsSetFilter" value="initial" checked />Foundations</label>
             <label class="multi-select-option"><input type="radio" name="statsSetFilter" value="school" />School</label>
-            <label class="multi-select-option"><input type="radio" name="statsSetFilter" value="class" />Class</label>
+            <label class="multi-select-option"><input type="radio" name="statsSetFilter" value="district" />District</label>
+            <label class="multi-select-option"><input type="radio" name="statsSetFilter" value="regional" />Regional</label>
+            <label class="multi-select-option"><input type="radio" name="statsSetFilter" value="national" />National</label>
+            <button type="button" class="filter-default-btn"></button>
           </div>
         </details>
       </div>
-
       <div class="field">
         <label class="field-label" for="statsScopeFilter">Scope</label>
         <details class="multi-select" id="statsScopeFilter" data-kind="scope">
@@ -3375,7 +3379,7 @@
 
 <!-- Bump ?v= on every release so phones fetch the new code instead of a cached copy -->
 <script src="spelling-help.js?v=2026111905"></script>
-<script src="app.js?v=2026113006"></script>
+<script src="app.js?v=2026120208"></script>
 <script src="sfx.js?v=2026120203"></script>
 <script src="bee-buddy.js?v=2026111105"></script>
 <script>
@@ -3404,8 +3408,8 @@
 </script>
 <script src="face-bee.js?v=2026111102"></script>
 <script src="learn-bee.js?v=2026111104"></script>
-<script src="practice.js?v=2026113009"></script>
-<script src="practice-results.js?v=2026113001"></script>
-<script src="patterns.js?v=2026113001"></script>
+<script src="practice.js?v=2026120205"></script>
+<script src="practice-results.js?v=2026120203"></script>
+<script src="patterns.js?v=2026120204"></script>
 </body>
 </html>

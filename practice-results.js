@@ -8,7 +8,7 @@
 
    Saved results live in "progress" under ids that don't start with
    `${USER_ID}__`, so loading progress never reads them:
-     nikku~results              { results: { id: { name, set, savedAt, words, tests, correct, wrong, parts } } }
+     nikku~results              { results: { id: { name, practiceSet, savedAt, words, tests, correct, wrong, parts } } }
      nikku~results_<id>_<part>  { words: { scope: { word: record } } }   part = letterPart (app.js)
      nikku~results_<id>_tests   { tests: [ session, … ] }
    GitBackup.py backs these up too.
@@ -26,8 +26,8 @@ function resultsDocId(id, part) {
 /* What the set holds now */
 function setSummary(set) {
   const practised = words.filter(w => practiceRecord(w, set).attempts > 0);
-  const tests = practiceSessions().filter(s => practiceSetOf(s.bee) === set);
-  const savedTests = savedPracticeTests().filter(t => practiceSetOf(t.bee) === set);
+  const tests = practiceSessions().filter(s => savedPracticeSet(s) === set);
+  const savedTests = savedPracticeTests().filter(t => savedPracticeSet(t) === set);
   return { practised, tests, savedTests };
 }
 
@@ -52,6 +52,13 @@ async function loadSavedResults() {
     const snap = await withTimeout(getDoc(doc(window.db, "progress", RESULTS_INDEX_DOC)), RESULTS_TIMEOUT_MS);
     savedResults = (snap.exists() && snap.data().results) || {};
     savedResultsError = false;
+    if (!snap.metadata.fromCache) {
+      Object.entries(savedResults).forEach(([id, entry]) => {
+        if (entry.set === "class") {
+          deleteSavedResultsDocs(id, entry).catch(err => console.warn("Could not delete saved Class results:", err));
+        }
+      });
+    }
   } catch (err) {
     console.warn("Could not load saved results:", err);
     savedResultsError = true;
@@ -73,7 +80,7 @@ async function saveResults(set, name) {
   });
   const entry = {
     name,
-    set,
+    practiceSet: set,
     savedAt: new Date().toISOString(),
     words: practised.length,
     tests: tests.length,
@@ -120,17 +127,24 @@ async function readSavedResults(id) {
   }
 }
 
+// Remove the index entry and its contents together.
+async function deleteSavedResultsDocs(id, entry) {
+  const { doc, writeBatch, FieldPath, deleteField } = await import(FIRESTORE_URL);
+  const batch = writeBatch(window.db);
+  batch.update(doc(window.db, "progress", RESULTS_INDEX_DOC), new FieldPath("results", id), deleteField());
+  entry.parts.forEach(part => batch.delete(doc(window.db, "progress", resultsDocId(id, part))));
+  await withTimeout(batch.commit(), RESULTS_TIMEOUT_MS);
+}
+
 async function deleteSavedResults(id) {
   const entry = savedResults?.[id];
   if (!entry) return;
-  if (!confirm(`Delete the saved results "${entry.name}"? They can't be restored after this.`)) return;
+  if (!confirm(`Delete the saved results "${savedResultsName(entry)}"? They can't be restored after this.`)) return;
   if (resultsNeedConnection()) return;
   try {
-    const { doc, deleteDoc, deleteField } = await import(FIRESTORE_URL);
-    await withTimeout(writeProgressDoc(RESULTS_INDEX_DOC, { results: { [id]: deleteField() } }), RESULTS_TIMEOUT_MS);
+    await deleteSavedResultsDocs(id, entry);
     delete savedResults[id];
     renderSavedResults();
-    await Promise.all(entry.parts.map(part => deleteDoc(doc(window.db, "progress", resultsDocId(id, part)))));
   } catch (err) {
     console.warn("Could not delete saved results:", err);
     alert("Couldn't delete these saved results. Try again when you're online.");
@@ -147,11 +161,11 @@ async function replaceSetResults(set, saved) {
   const key = w => `${w._scope}|${w.word}`;
   const items = words.filter(w =>
     practiceRecord(w, set).attempts > 0 ||
-    (set !== MAIN_PRACTICE_SET && w.bees && w.bees[set]) ||
     (saved && saved.records.has(key(w))));
   await Promise.all([
     replacePracticeRecords(set, items, w => (saved && saved.records.get(key(w))) || null),
-    removePracticeSessions(s => practiceSetOf(s.bee) === set).then(() => saved && addPracticeSessions(saved.tests))
+    removePracticeSessions(s => savedPracticeSet(s) === set).then(() =>
+      saved && addPracticeSessions(saved.tests.map(session => ({ ...session, practiceSet: set }))))
   ]);
   renderWordList();
   updateProgress();
@@ -195,22 +209,29 @@ function askToSaveFirst({ title, text, saveLabel, skipLabel, defaultName }) {
 
 function defaultResultsName(set) {
   const date = new Date().toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
-  return `${practiceSetName(set)} practice · ${date}`;
+  return `${practiceSetTitle(set)} · ${date}`;
+}
+
+function savedResultsName(entry) {
+  // Previous default titles used this prefix. Keep the saved name in storage.
+  return savedPracticeSet(entry, entry.set) === INITIAL_PRACTICE_SET
+    ? entry.name.replace(/^Initial Practice(?= · )/, practiceSetName(INITIAL_PRACTICE_SET))
+    : entry.name;
 }
 
 async function startOverPracticeSet() {
   const set = practiceBee;
-  const setName = practiceSetName(set);
+  const setName = practiceSetTitle(set);
   const { practised, tests, savedTests } = setSummary(set);
   if (!practised.length && !tests.length && !savedTests.length) {
-    alert(`There are no ${setName} practice results to clear yet.`);
+    alert(`There are no ${setName} results to clear yet.`);
     return;
   }
   if (resultsNeedConnection()) return;
   const what = [plural(practised.length, "word") + " practised", plural(tests.length, "test")];
   if (savedTests.length) what.push(plural(savedTests.length, "unfinished saved test"));
-  if (!confirm(`This clears all ${setName} practice results: ${what.join(", ")}.\n\n` +
-    `Learning progress and the other practice sets are kept.\n\nContinue?`)) return;
+  if (!confirm(`This clears all ${setName} results: ${what.join(", ")}.\n\n` +
+    `Learning progress, activity totals and other practice sets are kept.\n\nContinue?`)) return;
 
   const choice = await askToSaveFirst({
     title: `Save the ${setName} results first?`,
@@ -222,8 +243,8 @@ async function startOverPracticeSet() {
   if (!choice) return;
   if (!confirm("Are you REALLY sure?")) return;
   if (!confirm(choice.action === "save"
-    ? `Last chance: ${setName} practice starts again from zero. The results will be saved as "${choice.name}" and can be restored any time.\n\nStart over?`
-    : `Last chance: the ${setName} practice results will be permanently deleted. This cannot be undone.\n\nDelete them?`)) return;
+    ? `Last chance: ${setName} starts again from zero. The results will be saved as "${choice.name}" and can be restored any time.\n\nStart over?`
+    : `Last chance: the ${setName} results will be permanently deleted. This cannot be undone.\n\nDelete them?`)) return;
 
   if (choice.action === "save" && !(await saveResults(set, choice.name))) {
     alert("Couldn't save the results, so nothing was cleared. Try again when you're online.");
@@ -236,25 +257,27 @@ async function startOverPracticeSet() {
 async function restorePracticeSet(id) {
   const entry = savedResults?.[id];
   if (!entry) return;
-  const set = practiceSetOf(entry.set);
-  const setName = practiceSetName(set);
+  const set = savedPracticeSet(entry, entry.set);
+  if (!set) return;
+  const setName = practiceSetTitle(set);
+  const name = savedResultsName(entry);
   if (resultsNeedConnection()) return;
   const { practised, tests } = setSummary(set);
   let saveFirst = null;
   if (practised.length || tests.length) {
     const choice = await askToSaveFirst({
       title: "Save the current results first?",
-      text: `Restoring "${entry.name}" replaces the current ${setName} practice results ` +
+      text: `Restoring "${name}" replaces the current ${setName} results ` +
         `(${plural(practised.length, "word")} practised, ${plural(tests.length, "test")}).`,
       saveLabel: "Save, then restore",
       skipLabel: "Restore without saving",
       defaultName: defaultResultsName(set)
     });
     if (!choice) return;
-    if (choice.action === "skip" && !confirm(`The current ${setName} practice results will be permanently deleted. ` +
-      `This cannot be undone.\n\nRestore "${entry.name}"?`)) return;
+    if (choice.action === "skip" && !confirm(`The current ${setName} results will be permanently deleted. ` +
+      `This cannot be undone.\n\nRestore "${name}"?`)) return;
     if (choice.action === "save") saveFirst = choice.name;
-  } else if (!confirm(`Restore "${entry.name}" into ${setName} practice?`)) {
+  } else if (!confirm(`Restore "${name}" into ${setName}?`)) {
     return;
   }
 
@@ -276,9 +299,9 @@ async function restorePracticeSet(id) {
 --------------------------- */
 function renderSavedResults() {
   const set = practiceBee;
-  const setName = practiceSetName(set);
-  practiceEl("practiceResultsTitleText").textContent = `${setName} practice results`;
-  setIconText(practiceEl("practiceStartOverBtn"), "restart", `Start over ${setName} practice`);
+  const setName = practiceSetTitle(set);
+  practiceEl("practiceResultsTitleText").textContent = `${setName} results`;
+  setIconText(practiceEl("practiceStartOverBtn"), "restart", `Start over ${setName}`);
   const list = practiceEl("practiceResultsList");
   const note = practiceEl("practiceResultsNote");
   if (!window.db || savedResultsError) {
@@ -293,7 +316,7 @@ function renderSavedResults() {
   }
   const entries = Object.entries(savedResults)
     .map(([id, entry]) => ({ ...entry, id }))
-    .filter(entry => practiceSetOf(entry.set) === set)
+    .filter(entry => savedPracticeSet(entry, entry.set) === set)
     .sort((a, b) => String(b.savedAt).localeCompare(String(a.savedAt)));
   note.textContent = entries.length
     ? "Restore swaps saved results back in. You can save the current ones first."
@@ -305,7 +328,7 @@ function renderSavedResults() {
     info.className = "saved-test-info";
     const name = document.createElement("div");
     name.className = "saved-test-progress";
-    name.textContent = entry.name;
+    name.textContent = savedResultsName(entry);
     const meta = document.createElement("div");
     meta.className = "saved-test-meta";
     const answered = (entry.correct || 0) + (entry.wrong || 0);
