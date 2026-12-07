@@ -2874,22 +2874,18 @@ const PRACTICE_KINDS = [
   { key: "solid", name: "Always right", color: "var(--series-solid)" }
 ];
 
-function activityChartFrame(title, legend, plotLabel, groups, canMoveForward) {
+function activityChartFrame(title, legend, plotLabel, groups) {
   return `
     <div class="act-chart">
       <div class="act-chart-head">
         <span class="act-chart-title">${title}</span>
         <span class="act-legend">${legend}</span>
       </div>
-      <div class="act-chart-body">
-        <button class="act-chart-arrow" type="button" id="activityPrevious" aria-label="Show previous date range" title="Previous date range">‹</button>
-        <div class="act-plot" role="img" aria-label="${plotLabel}">${groups}</div>
-        <button class="act-chart-arrow" type="button" id="activityNext" aria-label="Show next date range" title="Next date range"${canMoveForward ? "" : " disabled"}>›</button>
-      </div>
+      <div class="act-plot" role="img" aria-label="${plotLabel}">${groups}</div>
     </div>`;
 }
 
-function activityChartHtml(periods, canMoveForward, set) {
+function activityChartHtml(periods, set) {
   const showLearning = set === INITIAL_PRACTICE_SET;
   const series = showLearning ? ACTIVITY_SERIES : ACTIVITY_SERIES.slice(1);
   const max = Math.max(1, ...periods.flatMap(p => series.map(s => s.value(p))));
@@ -2926,7 +2922,7 @@ function activityChartHtml(periods, canMoveForward, set) {
   const title = `Words ${showLearning ? "completed and practiced" : "practiced"} per ${activityView.group}`;
   return activityChartFrame(title, legend,
     `${title}, with practiced split into new words, ever spelled wrong and always right; the table below lists every value`,
-    groups, canMoveForward);
+    groups);
 }
 
 function activitySectionHtml(list, set) {
@@ -2971,6 +2967,10 @@ function activitySectionHtml(list, set) {
           <button type="button" data-group="week" aria-pressed="${activityView.group === "week"}">Weekly</button>
         </div>
         <select class="act-select" id="activityRange" aria-label="Date range">${rangeOptions}</select>
+        <div class="act-range-nav" role="group" aria-label="Move through date ranges">
+          <button type="button" id="activityPrevious" aria-label="Show previous date range" title="Previous date range">‹</button>
+          <button type="button" id="activityNext" aria-label="Show next date range" title="Next date range"${canMoveForward ? "" : " disabled"}>›</button>
+        </div>
         <div class="act-custom"${activityView.range === "custom" ? "" : " hidden"}>
           <input type="date" id="activityFrom" aria-label="From" value="${dayToInput(from)}" max="${dayToInput(latestEnd)}" />
           <span>to</span>
@@ -2978,14 +2978,14 @@ function activitySectionHtml(list, set) {
         </div>
       </div>
       <div class="act-range-text">${escapeHtml(dayLabel(from, { month: "short", day: "numeric", year: "numeric" }))}${from === to ? "" : ` – ${escapeHtml(dayLabel(to, { month: "short", day: "numeric", year: "numeric" }))}`}</div>
-      ${activityView.chart === "time" ? timeViewHtml(periods, unit, canMoveForward, set) : `
+      ${activityView.chart === "time" ? timeViewHtml(periods, unit, set) : `
       <div class="stat-grid act-tiles">
         ${showLearning ? statTile(`${iconSvg("check")}Words completed`, learned) : ""}
         ${statTile(`${iconSvg("pen")}Words practiced`, practicedWords)}
         ${statTile("Attempts", attempts)}
         ${statTile(`${iconSvg("target")}Accuracy`, attempts ? `${Math.round((correct / attempts) * 100)}%` : "—")}
       </div>
-      ${activityChartHtml(periods, canMoveForward, set)}
+      ${activityChartHtml(periods, set)}
       <details class="act-table-wrap">
         <summary>Show as a table</summary>
         <table class="act-table">
@@ -3065,7 +3065,7 @@ function shortDuration(seconds) {
 
 // The Time view of the Activity chart: a Learning bar and a Practice bar for
 // every day or week, laid out like the words chart
-function timeChartHtml(periods, times, canMoveForward, showLearning) {
+function timeChartHtml(periods, times, showLearning) {
   const series = showLearning ? TIME_SERIES : TIME_SERIES.slice(1);
   const max = Math.max(1, ...times.flatMap(t => series.map(s => t[s.key])));
   const labelEvery = Math.ceil(periods.length / 10);
@@ -3091,10 +3091,10 @@ function timeChartHtml(periods, times, canMoveForward, showLearning) {
   const title = `${showLearning ? "Time" : "Practice time"} per ${activityView.group}`;
   return activityChartFrame(title, legend,
     `${title}; the table below lists every value`,
-    groups, canMoveForward);
+    groups);
 }
 
-function timeViewHtml(periods, unit, canMoveForward, set) {
+function timeViewHtml(periods, unit, set) {
   const showLearning = set === INITIAL_PRACTICE_SET;
   const times = periods.map(period => periodTime(period, set));
   const sum = key => times.reduce((n, t) => n + t[key], 0);
@@ -3113,7 +3113,7 @@ function timeViewHtml(periods, unit, canMoveForward, set) {
         ${statTile(`${iconSvg("pen")}Practice`, duration(practice))}
         ${statTile("Sittings", sum("sittings"))}
       </div>
-      ${timeChartHtml(periods, times, canMoveForward, showLearning)}
+      ${timeChartHtml(periods, times, showLearning)}
       <details class="act-table-wrap">
         <summary>Show as a table</summary>
         <table class="act-table">
