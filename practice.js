@@ -697,11 +697,12 @@ function showQuestion(index, autoplay) {
 
   // This word's recordings into memory now, and the next word's, so taps
   // (and the next word's auto-play) don't wait on the network
-  preloadAudio(recordedPronunciations(entry.item));
+  const urls = wordPronunciationUrls(entry.item);
+  preloadAudio(urls);
   const nextEntry = practice.entries[index + 1];
-  if (nextEntry) preloadAudio(recordedPronunciations(nextEntry.item));
-  practiceEl("practiceMWBtn").disabled = !entry.item.audio_url;
-  practiceEl("practiceAltBtn").disabled = recordedPronunciations(entry.item).length < 2;
+  if (nextEntry) preloadAudio(wordPronunciationUrls(nextEntry.item));
+  updatePrimaryPronunciationButton(practiceEl("practiceMWBtn"), entry.item);
+  practiceEl("practiceAltBtn").disabled = urls.length < 2;
   practice.altPronunciation = 0;
   practiceEl("practiceDefBtn").disabled = !entry.item.definition;
   practiceEl("practiceSentBtn").disabled = !entry.item.sentence;
@@ -996,12 +997,10 @@ function showPracticeInfo(key, label, value) {
   box.hidden = false;
 }
 
-// Like the Learning card: every recorded pronunciation, MW's preferred one
-// first, then the device's American voice
 function playPracticeWord() {
   const item = currentEntry()?.item;
   if (!item) return;
-  playMWSequence(recordedPronunciations(item), item.word);
+  playWordPronunciations(item);
 }
 
 /* ---------------------------
@@ -1199,16 +1198,14 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   practiceEl("practiceMWBtn").addEventListener("click", () => {
-    const item = currentEntry()?.item;
-    if (item?.audio_url) playMWAudio(item.audio_url);
+    playPrimaryPronunciation(currentEntry()?.item);
   });
-  // Steps through MW's other recordings (never the default, which has its own
-  // button) without showing them written out, like asking the pronouncer
+  // Cycle through the alternate pronunciations without revealing the word.
   practiceEl("practiceAltBtn").addEventListener("click", () => {
-    const urls = recordedPronunciations(currentEntry()?.item);
+    const urls = wordPronunciationUrls(currentEntry()?.item);
     if (urls.length < 2) return;
     practice.altPronunciation = (practice.altPronunciation % (urls.length - 1)) + 1;
-    playMWAudio(urls[practice.altPronunciation]);
+    playRecording(urls[practice.altPronunciation]);
   });
   practiceEl("practiceUSBtn").addEventListener("click", () => {
     const item = currentEntry()?.item;

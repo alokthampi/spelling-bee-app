@@ -467,6 +467,39 @@ const SCOPE_FILES = {
 // School words the class is studying, shown as the "Class" scope.
 // They stay school words (progress is saved under "school"); this only tags them.
 const CLASS_WORDS_FILE = "2027_class_words.json?v=2026110301";
+const PRONUNCIATION_FALLBACK_FILE = "pronunciation_audio/manifest.json?v=2026120206";
+let pronunciationFallbacks = new Map();
+
+function limitSyntheticPronunciations(variants) {
+  if (variants.length <= 2) return variants;
+
+  const recordings = variants.filter(variant => !variant.ipa);
+  if (recordings.length >= 2) return recordings;
+  if (recordings.length === 1) {
+    const firstSynthetic = variants.find(variant => variant.ipa);
+    return variants.filter(variant => !variant.ipa || variant === firstSynthetic);
+  }
+
+  // Prefer a change in sounds (for example, an optional r) to stress alone.
+  const [first, second] = variants;
+  const sounds = ipa => ipa.replace(/[ˈˌ.]/g, "");
+  const different = variants.find(variant => sounds(variant.ipa) !== sounds(first.ipa));
+  return [first, different ?? second];
+}
+
+async function fetchPronunciationFallbacks() {
+  try {
+    const response = await fetch(PRONUNCIATION_FALLBACK_FILE);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = await response.json();
+    return new Map(Object.entries(data).map(([word, entry]) => [
+      word, limitSyntheticPronunciations(entry.variants),
+    ]));
+  } catch (err) {
+    console.warn("Could not load pronunciation fallbacks:", err);
+    return new Map();
+  }
+}
 
 async function fetchClassWords() {
   try {
@@ -641,9 +674,10 @@ function applyProgressToWords(data) {
 }
 
 async function loadWords() {
-  const [progress, classWords, ...datasets] = await Promise.all([
+  const [progress, classWords, fallbacks, ...datasets] = await Promise.all([
     fetchProgressDoc(),
     fetchClassWords(),
+    fetchPronunciationFallbacks(),
     ...Object.keys(SCOPE_FILES).map(async scope => {
       const file = SCOPE_FILES[scope];
       const data = !file ? [] : await fetch(file).then(r => {
@@ -670,6 +704,7 @@ async function loadWords() {
     })
   ]);
 
+  pronunciationFallbacks = fallbacks;
   words = datasets.flat();
   // Tagged only now: classWords isn't available inside the Promise.all above
   words.forEach(w => (w.classWord = w._scope === "school" && classWords.has(w.word.toLowerCase())));
@@ -1701,10 +1736,11 @@ const audioPlayer = new Audio();
 audioPlayer.playsInline = true;
 
 // Recordings (and finally the device voice) still to play after the current
-// one; see playMWSequence
+// one; see playWordPronunciations
 let audioQueue = [];
 let audioQueueTimer = null;
-const PRONUNCIATION_GAP_MS = 600; // pause between one pronunciation and the next
+const MW_RECORDING_GAP_MS = 150;
+const DEVICE_VOICE_GAP_MS = 600;
 
 // A recording that hasn't started this long after being asked for is treated
 // as stuck and asked for again. One entry per try; later tries wait longer, so
@@ -1730,13 +1766,16 @@ const abandonedAudioUrls = new Set();
    Background downloads can be cancelled and retried freely (a tap isn't needed
    for that), unlike the audio element's own loading. */
 const MW_AUDIO_PREFIX = "https://media.merriam-webster.com/audio/prons/en/us/mp3/";
-const AUDIO_MEMORY_MAX = 40;                     // recordings kept in memory (~5 KB each)
+const SYNTHESIZED_AUDIO_URL = /^mw_audio\/(?:[a-z]|number)\/synth_[a-z0-9][a-z0-9-]*\.wav$/;
+const AUDIO_MEMORY_MAX = 40;                     // recordings kept in memory
 const AUDIO_COPY_TIMEOUTS_MS = [4000, 8000, 12000];
-const audioMemory = new Map();                   // MW link -> { blobUrl } (oldest first)
+const audioMemory = new Map();                   // audio URL -> { blobUrl } (oldest first)
 const unhostedAudio = new Set();                 // no copy yet (word newer than the last download)
 
 function audioCopyPath(url) {
-  return url?.startsWith(MW_AUDIO_PREFIX) && !unhostedAudio.has(url) ? `mw_audio/${url.slice(MW_AUDIO_PREFIX.length)}` : null;
+  if (!url || unhostedAudio.has(url)) return null;
+  if (SYNTHESIZED_AUDIO_URL.test(url)) return url;
+  return url.startsWith(MW_AUDIO_PREFIX) ? `mw_audio/${url.slice(MW_AUDIO_PREFIX.length)}` : null;
 }
 
 async function fetchAudioCopy(path) {
@@ -1748,7 +1787,8 @@ async function fetchAudioCopy(path) {
       if (response.status === 404) return null;
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const blob = await response.blob();
-      return blob.type.startsWith("audio/") ? blob : new Blob([blob], { type: "audio/mpeg" });
+      if (blob.type.startsWith("audio/")) return blob;
+      return new Blob([blob], { type: path.endsWith(".wav") ? "audio/wav" : "audio/mpeg" });
     } catch (err) {
       if (attempt + 1 >= AUDIO_COPY_TIMEOUTS_MS.length) throw err;
       await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
@@ -1848,33 +1888,40 @@ function audioStalled(request) {
   }
 }
 
-function playMWAudio(url) {
+function playRecording(url) {
   stopAllAudio();
   startAudio(url);
 }
 
-// Plays the recordings one after another, then says `speakText` in the
-// device's American voice. A recording that fails to load is skipped.
-function playMWSequence(urls, speakText) {
-  const [first, ...rest] = [...new Set(urls)];
+// Play the dictionary pronunciations, then say the word with the device voice.
+function playWordPronunciations(item) {
+  const urls = [...new Set(wordPronunciationUrls(item))];
+  const [first, ...rest] = urls;
   if (!first) {
-    if (speakText) speakAmerican(speakText);
+    speakAmerican(item.word);
     return;
   }
-  playMWAudio(first);
-  audioQueue = speakText ? [...rest, { speak: speakText }] : rest;
+  const gap = urls.some(url => SYNTHESIZED_AUDIO_URL.test(url))
+    ? DEVICE_VOICE_GAP_MS
+    : MW_RECORDING_GAP_MS;
+  playRecording(first);
+  audioQueue = [
+    ...rest.map(url => ({ url, delay: gap })),
+    { speak: item.word, delay: DEVICE_VOICE_GAP_MS },
+  ];
 }
 
 function playNextQueued() {
-  if (!audioQueue.length) return;
+  const next = audioQueue[0];
+  if (!next) return;
   audioQueueTimer = setTimeout(() => {
-    const next = audioQueue.shift();
+    audioQueue.shift();
     if (next.speak) {
       speakAmerican(next.speak);
       return;
     }
-    startAudio(next);
-  }, PRONUNCIATION_GAP_MS);
+    startAudio(next.url);
+  }, next.delay);
 }
 
 audioPlayer.addEventListener("playing", () => {
@@ -1904,17 +1951,31 @@ function recordedPronunciations(item) {
   return urls.length ? urls : (item?.audio_url ? [item.audio_url] : []);
 }
 
-// Every MW pronunciation as written by MW; recorded ones play when tapped,
-// ones MW spells out without a recording are shown dashed
+function fallbackPronunciations(item) {
+  const fallback = pronunciationFallbacks.get(item?.word);
+  return fallback && !recordedPronunciations(item).length ? fallback : [];
+}
+
+function wordPronunciationUrls(item) {
+  const fallback = fallbackPronunciations(item);
+  return fallback.length ? fallback.map(p => p.audio_url) : recordedPronunciations(item);
+}
+
+function primaryPronunciationUrl(item) {
+  return wordPronunciationUrls(item)[0];
+}
+
+// Show dictionary pronunciations as written, with playback where available.
 function renderPronunciations(item) {
   const el = document.getElementById("pronunciations");
   el.replaceChildren();
-  const list = item?.pronunciations || [];
+  const fallback = fallbackPronunciations(item);
+  const list = fallback.length ? fallback : (item?.pronunciations || []);
   if (!list.length) {
     el.textContent = "—";
     return;
   }
-  const defaultUrl = recordedPronunciations(item)[0];
+  const defaultUrl = primaryPronunciationUrl(item);
   for (const p of list) {
     const chip = document.createElement(p.audio_url ? "button" : "span");
     chip.className = "pronunciation-chip";
@@ -1926,8 +1987,8 @@ function renderPronunciations(item) {
     }
     if (p.audio_url) {
       chip.type = "button";
-      chip.title = "Play this pronunciation";
-      chip.addEventListener("click", () => playMWAudio(p.audio_url));
+      chip.title = p.ipa ? "Play synthesized pronunciation" : "Play this pronunciation";
+      chip.addEventListener("click", () => playRecording(p.audio_url));
       if (p.audio_url === defaultUrl) chip.classList.add("default");
     } else {
       chip.classList.add("unrecorded");
@@ -1986,9 +2047,8 @@ function selectWord(index, autoplay = true) {
   if (mwPanelOpen()) showMWPanel(currentItem);
   showWordVariants(currentItem);
 
-  // Every recorded pronunciation, MW's preferred one first, then the device's American voice
   if (!autoplay) stopAllAudio();
-  else playMWSequence(recordedPronunciations(currentItem), currentItem.word);
+  else playWordPronunciations(currentItem);
 
   renderWordList();
   updateProgress();
@@ -2225,10 +2285,9 @@ function saveCorrectionNote(event) {
 /* ---------------------------
    Pronunciation / Text buttons
 --------------------------- */
-function playMWPronunciation() {
-  if (currentItem?.audio_url) {
-    playMWAudio(currentItem.audio_url);
-  }
+function playPrimaryPronunciation(item) {
+  const url = primaryPronunciationUrl(item);
+  if (url) playRecording(url);
 }
 
 function playAmericanPronunciation() {
@@ -3268,10 +3327,19 @@ function wireActivity(container, set) {
 --------------------------- */
 function updateMWButtonState(item) {
   const btn = document.getElementById("mwPronunciationBtn");
-  if (btn) btn.disabled = !item?.audio_url;
-  preloadAudio(recordedPronunciations(item));
+  if (btn) updatePrimaryPronunciationButton(btn, item);
+  preloadAudio(wordPronunciationUrls(item));
   const page = document.getElementById("mwPageBtn");
   if (page) page.disabled = !item;
+}
+
+function updatePrimaryPronunciationButton(button, item) {
+  const url = primaryPronunciationUrl(item);
+  const synthesized = SYNTHESIZED_AUDIO_URL.test(url);
+  button.disabled = !url;
+  button.title = synthesized ? "Synthesized pronunciation from Merriam-Webster’s written pronunciation" : "Merriam-Webster pronunciation";
+  button.setAttribute("aria-label", synthesized ? "MW(Synth) pronunciation" : "MW pronunciation");
+  setIconText(button, "volume", synthesized ? "MW(Synth)" : "MW");
 }
 
 /* ---------------------------
@@ -3410,7 +3478,7 @@ function renderMWEntry(entry) {
         const btn = mwEl("button", "mw-pr", `\\${p.mw}\\`);
         btn.prepend(iconEl("volume"));
         btn.type = "button";
-        btn.addEventListener("click", () => playMWAudio(p.audio));
+        btn.addEventListener("click", () => playRecording(p.audio));
         prs.append(btn);
       } else {
         prs.append(mwEl("span", "mw-pr mw-pr-silent", `\\${p.mw}\\`));
