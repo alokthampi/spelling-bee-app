@@ -2826,7 +2826,7 @@
       <!-- One row to save space; short labels, full names in the titles.
            "MW info": the word's Merriam-Webster entry in a pop-up (app.js "MW info pop-up") -->
       <div class="audio-buttons audio-row">
-        <button id="mwPronunciationBtn" onclick="playMWPronunciation()" disabled title="Merriam-Webster pronunciation" aria-label="MW pronunciation">
+        <button id="mwPronunciationBtn" onclick="playPrimaryPronunciation(currentItem)" disabled title="Merriam-Webster pronunciation" aria-label="MW pronunciation">
           <svg class="ic" aria-hidden="true"><use href="#i-volume"/></svg>MW
         </button>
         <button onclick="playAmericanPronunciation()" title="Device pronunciation: said by this device's American voice" aria-label="Device pronunciation"><svg class="ic" aria-hidden="true"><use href="#i-device"/></svg>Device</button>
@@ -3115,7 +3115,7 @@
           <!-- One row to save space; short labels, full names in the titles -->
           <div class="audio-buttons audio-row audio-row-7">
             <button id="practiceMWBtn" title="Merriam-Webster pronunciation" aria-label="MW pronunciation"><svg class="ic" aria-hidden="true"><use href="#i-volume"/></svg>MW</button>
-            <button id="practiceAltBtn" title="Other pronunciation: Merriam-Webster's other recorded pronunciations" aria-label="Other pronunciation"><svg class="ic" aria-hidden="true"><use href="#i-repeat"/></svg>Other</button>
+            <button id="practiceAltBtn" title="Play another pronunciation" aria-label="Other pronunciation"><svg class="ic" aria-hidden="true"><use href="#i-repeat"/></svg>Other</button>
             <button id="practiceUSBtn" title="Device pronunciation: said by this device's American voice" aria-label="Device pronunciation"><svg class="ic" aria-hidden="true"><use href="#i-device"/></svg>Device</button>
             <button id="practiceDefBtn"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg>Definition</button>
             <button id="practiceSentBtn"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg>Sentence</button>
@@ -3379,7 +3379,7 @@
 
 <!-- Bump ?v= on every release so phones fetch the new code instead of a cached copy -->
 <script src="spelling-help.js?v=2026111905"></script>
-<script src="app.js?v=2026120208"></script>
+<script src="app.js?v=2026120219"></script>
 <script src="sfx.js?v=2026120203"></script>
 <script src="bee-buddy.js?v=2026111105"></script>
 <script>
@@ -3408,7 +3408,7 @@
 </script>
 <script src="face-bee.js?v=2026111102"></script>
 <script src="learn-bee.js?v=2026111104"></script>
-<script src="practice.js?v=2026120205"></script>
+<script src="practice.js?v=2026120207"></script>
 <script src="practice-results.js?v=2026120203"></script>
 <script src="patterns.js?v=2026120204"></script>
 </body>

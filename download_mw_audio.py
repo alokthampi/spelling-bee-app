@@ -26,7 +26,8 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 AUDIO_DIR = os.path.join(ROOT, "mw_audio")
 URL_RE = re.compile(r"https://media\.merriam-webster\.com/audio/prons/en/us/mp3/([a-z0-9_]+/[A-Za-z0-9_\-]+\.mp3)")
 # The files the app loads (app.js WORD_FILES, CLASS_WORDS_FILE, mw_entries/)
-SOURCES = ["word_list_school.json", "word_list_regional.json", "2027_class_words.json", "mw_entries/*.json"]
+SOURCES = ["word_list_school.json", "word_list_regional.json", "2027_class_words.json",
+           "mw_entries/*.json", "pronunciation_audio/manifest.json"]
 
 
 def recording_paths():
