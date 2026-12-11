@@ -8,7 +8,7 @@ name: Fetch MW entries
 
 on:
   schedule:
-    - cron: "0 8 * * *"   # 3–4 AM US Eastern, before the 5:45 AM backup and 6:00 AM sync
+    - cron: "0 8 * * *"   # 3–4 AM US Eastern, away from the 11:30 PM backup and 11:45 PM sync
   workflow_dispatch:
     inputs:
       limit:
