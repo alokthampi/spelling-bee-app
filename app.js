@@ -467,7 +467,7 @@ const SCOPE_FILES = {
 // School words the class is studying, shown as the "Class" scope.
 // They stay school words (progress is saved under "school"); this only tags them.
 const CLASS_WORDS_FILE = "2027_class_words.json?v=2026110301";
-const PRONUNCIATION_FALLBACK_FILE = "pronunciation_audio/manifest.json?v=2026120206";
+const PRONUNCIATION_FALLBACK_FILE = "pronunciation_audio/manifest.json?v=2026121301";
 let pronunciationFallbacks = new Map();
 
 function limitSyntheticPronunciations(variants) {
