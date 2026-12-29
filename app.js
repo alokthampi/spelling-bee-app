@@ -176,6 +176,7 @@ async function fetchProgressDoc(fromServer = false) {
   progressData = assembleProgress(legacyData, partsSnap.docs.map(snap => [snap.id, snap.data()]));
   if (!progressFromCache) recoverLocalOnlySavedTests(progressData);
   applyUnsentSavedTests(progressData);
+  applyUnsentAttempts(progressData);
   return progressData;
 }
 
@@ -231,7 +232,7 @@ async function writeProgressDoc(docId, data) {
 function updateUnsavedBanner() {
   const banner = document.getElementById("unsavedBanner");
   if (!banner) return;
-  if (!unconfirmedWrites) {
+  if (!unconfirmedWrites && !unsentAttempts().length) {
     clearTimeout(unsavedBannerTimer);
     unsavedBannerTimer = null;
     banner.hidden = true;
@@ -240,7 +241,7 @@ function updateUnsavedBanner() {
   if (!banner.hidden || unsavedBannerTimer) return;
   unsavedBannerTimer = setTimeout(() => {
     unsavedBannerTimer = null;
-    if (!unconfirmedWrites) return;
+    if (!unconfirmedWrites && !unsentAttempts().length) return;
     document.getElementById("unsavedBannerText").textContent = window.dbPersistent
       ? "No connection — your progress is kept on this device and will upload when you're back online."
       : "No connection — your latest progress isn't saved yet. Don't refresh or close the app until this message goes away.";
@@ -259,7 +260,7 @@ function showSaveFailed(err) {
 
 // Without offline storage, leaving now would lose the unsent saves
 window.addEventListener("beforeunload", event => {
-  if (unconfirmedWrites && !window.dbPersistent) {
+  if ((unconfirmedWrites && !window.dbPersistent) || attemptsInMemory?.length) {
     event.preventDefault();  // asks "Leave site?" in current browsers
     event.returnValue = "";  // the same for older ones (e.g. older Safari); deprecated but harmless
   }
@@ -271,7 +272,6 @@ async function saveProgress(scope, word, fields) {
     const scoped = progressData[scope] || (progressData[scope] = {});
     const old = isPlainMap(scoped[word]) ? scoped[word] : {};
     scoped[word] = { ...old, ...fields };
-    if (fields.practiceSets) scoped[word].practiceSets = { ...old.practiceSets, ...fields.practiceSets };
   }
   if (!window.db) return;
   try {
@@ -285,6 +285,130 @@ function saveWord(item, fields) {
   item._touched = true; // changed this session: late-arriving saved data must not overwrite it
   return saveProgress(item._scope, item.word, fields);
 }
+
+/* Practice answers. Each one is added to the word's record on the server, read
+   in the same transaction, so a device that hasn't loaded the latest progress
+   (offline, or open since before another device practiced) can't replace newer
+   results with its own totals. Transactions need a connection, so answers wait
+   in this browser until the server has them, and are laid over the progress
+   doc when it loads.
+   attempt = { scope, word, set, status, typed, timedOut, at } */
+const UNSENT_ATTEMPTS = "spellingBeeUnsentAttempts";
+const ATTEMPT_TIMEOUT_MS = 20000;
+const ATTEMPT_RETRY_MS = 30000;
+const RECENT_ATTEMPTS = 20;  // answer times kept per word, so one sent twice counts once
+let attemptsInMemory = null; // the waiting answers, only when browser storage is unavailable
+let sendingAttempts = false;
+let attemptRetryTimer = null;
+
+function unsentAttempts() {
+  if (attemptsInMemory) return attemptsInMemory;
+  try {
+    return JSON.parse(localStorage.getItem(UNSENT_ATTEMPTS)) || [];
+  } catch {
+    return [];
+  }
+}
+
+function setUnsentAttempts(list) {
+  try {
+    localStorage.setItem(UNSENT_ATTEMPTS, JSON.stringify(list));
+    attemptsInMemory = null;
+  } catch {
+    attemptsInMemory = list; // private browsing / storage full
+  }
+  updateUnsavedBanner();
+}
+
+// A word's saved practice fields with one more answer, or null if it's already in them
+function withAttempt(saved, attempt) {
+  const practiceActivity = { ...emptyPractice(), ...saved?.practiceActivity };
+  const recentAt = practiceActivity.recentAt || [];
+  if (recentAt.includes(attempt.at)) return null;
+  const record = { ...emptyPractice(), ...saved?.practiceSets?.[attempt.set] };
+  addAttempt(practiceActivity, attempt, attempt.at);
+  addAttempt(record, attempt, attempt.at);
+  practiceActivity.recentAt = [...recentAt, attempt.at].slice(-RECENT_ATTEMPTS);
+  return { practiceActivity, practiceSets: { [attempt.set]: record } };
+}
+
+function mergeAttempt(saved, attempt) {
+  const next = withAttempt(saved, attempt);
+  return next ? { ...saved, ...next, practiceSets: { ...saved?.practiceSets, ...next.practiceSets } } : saved;
+}
+
+function applyUnsentAttempts(data) {
+  const unsent = unsentAttempts();
+  if (!unsent.length) return;
+  unsent.forEach(a => {
+    const scoped = data[a.scope] || (data[a.scope] = {});
+    scoped[a.word] = mergeAttempt(isPlainMap(scoped[a.word]) ? scoped[a.word] : {}, a);
+  });
+  sendUnsentAttempts();
+}
+
+// Puts a word's practice fields on the in-memory word and progress
+function setWordPractice(item, { practiceActivity, practiceSets }) {
+  item.practiceActivity = practiceActivity;
+  item.practiceSets = { ...item.practiceSets, ...practiceSets };
+  item.practice = combinedPractice(item.legacyPractice, practiceActivity);
+  if (progressData) {
+    const scoped = progressData[item._scope] || (progressData[item._scope] = {});
+    const old = isPlainMap(scoped[item.word]) ? scoped[item.word] : {};
+    scoped[item.word] = { ...old, practiceActivity, practiceSets: { ...old.practiceSets, ...practiceSets } };
+  }
+}
+
+function saveAttempt(item, attempt) {
+  item._touched = true;
+  setWordPractice(item, mergeAttempt({ practiceActivity: item.practiceActivity, practiceSets: item.practiceSets }, attempt));
+  setUnsentAttempts([...unsentAttempts(), attempt]);
+  sendUnsentAttempts();
+}
+
+// Sends the waiting answers one at a time, oldest first
+async function sendUnsentAttempts() {
+  if (sendingAttempts || !window.db || !unsentAttempts().length) return;
+  sendingAttempts = true;
+  clearTimeout(attemptRetryTimer);
+  try {
+    const { doc, runTransaction } = await import(FIRESTORE_URL);
+    for (let attempt; (attempt = unsentAttempts()[0]);) {
+      const { scope, word, at } = attempt;
+      const ref = doc(window.db, "progress", PART_PREFIX + letterPart(scope, word));
+      const saved = await withTimeout(runTransaction(window.db, async transaction => {
+        const server = (await transaction.get(ref)).data()?.[scope]?.[word];
+        const next = withAttempt(server, attempt);
+        if (next) transaction.set(ref, { [scope]: { [word]: next } }, { merge: true });
+        return mergeAttempt(server, attempt);
+      }), ATTEMPT_TIMEOUT_MS);
+      setUnsentAttempts(unsentAttempts().filter(a => !(a.at === at && a.word === word && a.scope === scope)));
+      showServerPractice(scope, word, saved);
+    }
+  } catch (err) {
+    console.warn("Could not save practice answers yet:", err);
+    if (err?.code === "permission-denied") showSaveFailed(err);
+    attemptRetryTimer = setTimeout(sendUnsentAttempts, ATTEMPT_RETRY_MS);
+  } finally {
+    sendingAttempts = false;
+  }
+}
+
+// The server's record may include answers from another device: show those too
+function showServerPractice(scope, word, saved) {
+  const item = words.find(w => w._scope === scope && w.word === word);
+  if (!item) return;
+  const before = item.practice.attempts;
+  setWordPractice(item, unsentAttempts().filter(a => a.scope === scope && a.word === word).reduce(mergeAttempt, saved));
+  if (item.practice.attempts === before) return;
+  if (activeTab !== "practice") { // redrawing would stall her typing; Learning redraws when opened
+    renderWordList();
+    updateProgress();
+  }
+  if (currentItem === item) renderWordCardStatus();
+}
+
+window.addEventListener("online", sendUnsentAttempts);
 
 async function savePracticeSession(session) {
   return addPracticeSessions([session]);
@@ -461,13 +585,13 @@ async function saveSitting(id, sitting) {
 // Bump ?v= whenever a word file changes so phones don't keep a cached copy
 const SCOPE_FILES = {
   school: "word_list_school.json?v=2026111002",
-  regional: "word_list_regional.json?v=2026112001"
+  regional: "word_list_regional.json?v=2026122901"
 };
 
 // School words the class is studying, shown as the "Class" scope.
 // They stay school words (progress is saved under "school"); this only tags them.
 const CLASS_WORDS_FILE = "2027_class_words.json?v=2026110301";
-const PRONUNCIATION_FALLBACK_FILE = "pronunciation_audio/manifest.json?v=2026120206";
+const PRONUNCIATION_FALLBACK_FILE = "pronunciation_audio/manifest.json?v=2026121301";
 let pronunciationFallbacks = new Map();
 
 function limitSyntheticPronunciations(variants) {
@@ -556,6 +680,10 @@ function applySavedProgress(item, saved) {
   item.markedForCorrection = obj.markedForCorrection === true;
   item.correctionNote = obj.correctionNote || "";
   item.imageHidden = obj.imageHidden === true;
+  applySavedPractice(item, obj);
+}
+
+function applySavedPractice(item, obj) {
   item.legacyPractice = { ...emptyPractice(), ...obj.practice };
   item.practiceActivity = { ...emptyPractice(), ...obj.practiceActivity };
   item.practice = combinedPractice(item.legacyPractice, item.practiceActivity);
@@ -593,6 +721,33 @@ function practiceRecord(w, set) {
   const record = w.practiceSets?.[set];
   if (set !== INITIAL_PRACTICE_SET || record?.replacesLegacy) return record || emptyPractice();
   return record ? combinedPractice(w.legacyPractice, record) : w.legacyPractice;
+}
+
+// Practice sets before this one: School -> Foundations; District -> Foundations, School
+function earlierSets(set) {
+  const order = Object.keys(PRACTICE_SETS);
+  return order.slice(0, order.indexOf(set));
+}
+
+// Spelled right at least once without "Not sure"
+function spelledSurely(p) {
+  return p.correct > (p.unsureCorrect || 0);
+}
+
+// Spelled wrong in any earlier set, whatever happened since
+function wrongInEarlierSets(w, set) {
+  return earlierSets(set).some(s => practiceRecord(w, s).wrong > 0);
+}
+
+// Marked "Not sure" and not spelled surely since: in this set, or carried over
+// from the latest earlier set that settles it
+function isUnsure(w, set) {
+  for (const s of [...earlierSets(set), set].reverse()) {
+    const p = practiceRecord(w, s);
+    if (p.unsure) return true;
+    if (spelledSurely(p)) return false;
+  }
+  return false;
 }
 
 /* Replaces one practice set's record on many words (Start over, restoring saved
@@ -665,11 +820,8 @@ function applyProgressToWords(data) {
   words.forEach(item => {
     const saved = data[item._scope]?.[item.word];
     if (!item._touched) applySavedProgress(item, saved);
-    else if (saved?.practice) {
-      // An answer given before syncing can still pick up the original history.
-      item.legacyPractice = { ...emptyPractice(), ...saved.practice };
-      item.practice = combinedPractice(item.legacyPractice, item.practiceActivity);
-    }
+    // Answers given before syncing are already in `saved` (applyUnsentAttempts)
+    else if (isPlainMap(saved)) applySavedPractice(item, saved);
   });
 }
 
@@ -802,7 +954,10 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
-  wireFilterSelect("resultFilter", applyFilter);
+  wireFilterSelect("resultFilter", () => {
+    showAllPracticeSets();
+    applyFilter();
+  });
   wireFilterSelect("originFilter", applyFilter);
   wirePracticeSetDropdown("statsSetFilter", renderStats);
 
@@ -834,7 +989,10 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("shuffleWordsBtn").addEventListener("click", toggleShuffle);
 
   document.querySelectorAll(".tab-btn").forEach(btn => {
-    btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    btn.addEventListener("click", () => {
+      if (btn.dataset.tab === "learning") showAllPracticeSets();
+      switchTab(btn.dataset.tab);
+    });
   });
 
   // Close open dropdowns when tapping anywhere outside them. pointerdown
@@ -1011,7 +1169,10 @@ function switchTab(tab) {
   try { sessionStorage.setItem(TAB_KEY, tab); } catch {}
   stopAllAudio();
   if (leaving === "practice" && tab !== "practice" && typeof leavePractice === "function") leavePractice();
-  if (tab === "learning") startLearnClock();
+  if (tab === "learning") {
+    if (leaving !== "learning") applyFilter(); // words practiced meanwhile may match the filters now
+    startLearnClock();
+  }
   if (tab === "stats") renderStats();
   if (tab === "roots" && typeof renderRootsTab === "function") renderRootsTab();
   if (tab === "practice" && typeof openPractice === "function") openPractice();
@@ -1023,6 +1184,16 @@ let learningPracticeSet = null;
 
 function learningPractice(word) {
   return learningPracticeSet ? practiceRecord(word, learningPracticeSet) : word.practice;
+}
+
+// Learning's results come from every practice set, except in the list a Stats
+// tile opens: picking a result or tapping the Learning tab goes back to all sets
+function showAllPracticeSets() {
+  if (learningPracticeSet === null) return;
+  learningPracticeSet = null;
+  updateFilterSelectSummary("resultFilter");
+  applyFilter();
+  if (currentItem) renderWordCardStatus();
 }
 
 function showFilteredResults(filter, set = null) {
@@ -1388,6 +1559,7 @@ function matchesResultFilter(w, filter) {
       return (w.covered || learningPractice(w).attempts > 0) === (filter === "completed");
     case "practice-ever-wrong": return practiceGroup(w, learningPractice(w)) === "everWrong";
     case "practice-always-right": return practiceGroup(w, learningPractice(w)) === "alwaysRight";
+    case "practice-unsure": return learningPractice(w).unsure === true;
     case "practice-pending": return practiceGroup(w, learningPractice(w)) === "pending";
     case "correction": return w.markedForCorrection;
     default: return true;
@@ -1398,7 +1570,7 @@ function matchesResultFilter(w, filter) {
 // picks in different groups narrow it (Completed AND Spelled wrong)
 const RESULT_GROUPS = [
   ["completed", "not-started", "correction"],
-  ["practice-ever-wrong", "practice-always-right", "practice-pending"]
+  ["practice-ever-wrong", "practice-always-right", "practice-unsure", "practice-pending"]
 ];
 
 function matchesResults(w, picked) {
@@ -1644,8 +1816,8 @@ function renderWordList() {
     if (p.attempts) {
       const badge = document.createElement("span");
       badge.className = "wi-badge";
-      badge.textContent = `✓${p.correct} ✗${p.wrong}`;
-      badge.title = `Practice: ${p.attempts} attempts, ${p.correct} correct, ${p.wrong} wrong`;
+      badge.textContent = `✓${p.correct} ✗${p.wrong}${p.unsure ? " ?" : ""}`;
+      badge.title = `Practice: ${p.attempts} attempts, ${p.correct} correct, ${p.wrong} wrong${p.unsure ? ", marked not sure" : ""}`;
       div.appendChild(badge);
     }
 
@@ -2244,6 +2416,13 @@ function renderAttemptHistory(p) {
     note.title = "Attempts from before history was recorded";
     strip.appendChild(note);
   }
+  if (p.unsure) {
+    const note = document.createElement("span");
+    note.className = "history-note history-unsure";
+    setIconText(note, "question", "Not sure");
+    note.title = "Clears the next time it's spelled right without “Not sure”";
+    strip.appendChild(note);
+  }
   return strip;
 }
 
@@ -2364,6 +2543,7 @@ function firstAttemptResult(p) {
 function practiceCounts(list) {
   const counts = {
     total: list.length, alwaysRight: 0, everWrong: 0, pending: 0, // practiceGroup
+    unsure: 0, // marked "Not sure"
     stillWrong: 0, // ever wrong and wrong on the latest attempt
     attempts: 0, correctAttempts: 0, wrongAttempts: 0,
     firstTried: 0, firstTryCorrect: 0 // words whose first attempt is known
@@ -2371,6 +2551,7 @@ function practiceCounts(list) {
   list.forEach(w => {
     const p = w.practice;
     counts[practiceGroup(w)]++;
+    if (p.unsure) counts.unsure++;
     if (practiceStatus(w) === "wrong") counts.stillWrong++;
     counts.attempts += p.attempts;
     counts.correctAttempts += p.correct;
@@ -2630,7 +2811,7 @@ function renderStats() {
         return `
           <div class="session-row">
             <div>
-              <div class="session-score">${s.correct} / ${answered} <span class="session-pct">${pct}%</span></div>
+              <div class="session-score">${s.correct} / ${answered} <span class="session-pct">${pct}%${s.unsure ? ` · ${s.unsure} not sure` : ""}</span></div>
               <div class="session-meta">${escapeHtml(formatSessionTimes(s))}</div>
               <div class="session-meta">${escapeHtml(formatSessionFilters(s))}</div>
             </div>
@@ -2657,6 +2838,7 @@ function renderStats() {
           ${statTile(`${iconSvg("check-circle")}Always right`, pc.alwaysRight, "var(--success)", "practice-always-right", "", "never spelled wrong")}
           ${statTile(`${iconSvg("alert")}Ever spelled wrong`, pc.everWrong, "var(--warning)", "practice-ever-wrong", "",
             pc.stillWrong ? `${pc.stillWrong} still wrong last time` : "")}
+          ${statTile(`${iconSvg("question")}Not sure`, pc.unsure, "var(--accent-hover)", "practice-unsure", "stat-wide", "marked while practicing, to revise")}
           ${statTile(`${iconSvg("target")}First-try accuracy`, percent(pc.firstTryCorrect, pc.firstTried), null, null, "stat-wide",
             pc.firstTried ? `${pc.firstTryCorrect} of ${pc.firstTried} words right first time` : "no words practiced yet")}
         </div>

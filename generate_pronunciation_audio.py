@@ -122,8 +122,9 @@ def render_variants(jobs, voice):
 
 
 def generate(manifest):
+    # Keep clips rendered with MaryTTS voices that support phones unavailable in SAPI.
     variants = [(word, variant) for word, entry in manifest.items()
-                for variant in entry["variants"] if variant.get("ipa")]
+                for variant in entry["variants"] if variant.get("ipa") and variant.get("renderer") != "marytts"]
     if not variants:
         return
     stage = MANIFEST.parent / f".synthesis-{uuid.uuid4().hex}"

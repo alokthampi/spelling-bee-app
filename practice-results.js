@@ -37,7 +37,8 @@ function plural(n, word) {
 
 // Saving, clearing and restoring all need the server's copy of progress
 function resultsNeedConnection() {
-  if (window.db && progressData && !progressFromCache) return false;
+  // Answers still waiting to be sent would otherwise land after the change
+  if (window.db && progressData && !progressFromCache && !unsentAttempts().length) return false;
   alert("This needs a connection to your saved progress. Try again when you're online.");
   return true;
 }

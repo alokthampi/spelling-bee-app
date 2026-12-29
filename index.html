@@ -1176,6 +1176,15 @@
     .sfx-toggle:hover { background: var(--bg-hover); }
     .sfx-toggle[aria-pressed="false"] { opacity: 0.6; }
     .bee-buddy.compact .sfx-toggle { width: 30px; height: 30px; font-size: 14px; }
+    .bee-toggle + .sfx-toggle { margin-left: 0; }
+    /* Bee animations off: a line through the bee on the button, and nothing moves */
+    .bee-toggle { position: relative; }
+    .bee-toggle[aria-pressed="false"]::after {
+      content: ""; position: absolute; left: 15%; top: calc(50% - 1px); width: 70%; height: 2px;
+      background: var(--danger); transform: rotate(-45deg);
+    }
+    .bees-off .bee-buddy, .bees-off .bee-buddy * { animation: none !important; transition: none !important; }
+    .bees-off [data-streak="drop"] .bb-shades { display: none; }
     .bb-eyes { fill: #2b2233; }
     .bb-eyes-x, .bb-mouth { fill: none; stroke: #2b2233; stroke-width: 2; stroke-linecap: round; }
     .bb-oh { fill: #2b2233; }
@@ -1198,6 +1207,12 @@
     [data-mood="faint"] .bb-eyes, [data-mood="faint"] .bb-smile { display: none; }
     [data-mood="faint"] .bb-eyes-x, [data-mood="faint"] .bb-oh { display: block; }
     [data-mood="faint"] .bb-wings { animation: none; }
+
+    /* During a test the bee keeps still while she thinks and types (endless movement
+       makes typing lag on an iPad), and its nerves settle after a few shakes */
+    .bee-buddy.compact:is([data-mood="idle"], [data-mood="worried"], [data-mood="panic"]):not([data-fx]) :is(.bb-wings, .bb-flame),
+    .bee-buddy.compact[data-mood="idle"]:not([data-fx]) .bb-figure { animation: none; }
+    .bee-buddy.compact:is([data-mood="worried"], [data-mood="panic"]):not([data-fx]) :is(.bb-figure, .bb-sweat) { animation-iteration-count: 4; }
 
     @keyframes bb-float { 50% { transform: translateY(-4px); } }
     @keyframes bb-flap { to { transform: scaleY(0.8); } }
@@ -1225,14 +1240,26 @@
       cursor: pointer; touch-action: manipulation; position: relative;
       transition: scale 0.35s ease-in-out, translate 0.35s ease-in-out;
     }
-    /* Pop: bigger while a streak / golden bee / tickle plays (bee-buddy.js buddyPop).
-       translate keeps the left edge in place so it grows into the card, not off it.
-       Drawn over the speech bubble while big; layout doesn't move. */
+    /* Pop: the small in-test bee grows to its normal 64px while a streak / golden bee /
+       tickle plays (bee-buddy.js buddyPop). translate keeps the left edge in place so it
+       grows into the card, not off it. Drawn over the speech bubble; layout doesn't move. */
     .bee-buddy.bb-pop .bb-figure {
-      z-index: 5; scale: 1.6; translate: 19px 0;
+      z-index: 5;
       transition: scale 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), translate 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
     }
-    .bee-buddy.compact.bb-pop .bb-figure { scale: 2; translate: 22px 0; }
+    .bee-buddy.compact.bb-pop .bb-figure { scale: 1.45; translate: 10px 0; }
+    /* iPad with the keyboard up: the bee reacts on the left where she can
+       see it (bee-buddy.js buddyDock). Never takes taps meant for what's under it. */
+    .bee-buddy.bb-docked { position: relative; z-index: 45; pointer-events: none; animation: bb-dock 0.2s ease-out; }
+    .bee-buddy.compact.bb-docked .bb-figure { scale: 1.45; translate: none; transition: none; }
+    .bb-docked .bb-speech {
+      position: absolute; left: 22px; top: 68px; translate: -50% 0; width: max-content; max-width: 300px;
+      background: var(--bg-elevated); border-color: var(--border-strong); box-shadow: var(--shadow-md);
+    }
+    .bee-buddy.compact.bb-docked .bb-speech { font-size: 15px; padding: 8px 12px; }
+    .bb-dock-corner .bb-speech { left: 66px; top: 0; translate: none; }
+    .bb-docked .sfx-toggle { visibility: hidden; }
+    @keyframes bb-dock { from { opacity: 0; } }
     .bb-shades, .bb-flame, .bb-dizzy-eyes { display: none; }
     .bb-dizzy-eyes { fill: none; stroke: #2b2233; stroke-width: 1.6; stroke-linecap: round; }
     .bb-dizzy-eyes path { transform-box: fill-box; transform-origin: center; animation: bb-spiral 0.7s linear infinite; }
@@ -1460,7 +1487,7 @@
 
     @media (prefers-reduced-motion: reduce) {
       .fb-letter, .bb-flame, .bb-dizzy-eyes path, .letter-crown.crown-new, .golden-bee, .gb-bob, .gb-wings,
-      .letter-bee, .bee-buddy[data-fx] .bb-figure { animation: none !important; }
+      .letter-bee, .bee-buddy[data-fx] .bb-figure, .bee-buddy[data-fx] .bb-all { animation: none !important; }
       [data-streak="drop"] .bb-shades { display: none; }
       .bee-buddy.bb-pop .bb-figure { scale: none; translate: none; }
     }
@@ -1539,6 +1566,182 @@
       12% { transform: translateY(14px) scale(1.5, 0.25); }
       70% { transform: translateY(12px) scale(1.4, 0.3); }
       100% { transform: rotate(90deg); }
+    }
+
+    /* Tricks with a prop: the bee (.bb-all) and the prop (.bb-prop) move separately,
+       so the whole figure stays still. Units are the figure's own 64 × 64 grid. */
+    .bee-buddy[data-fx] .bb-figure.bb-show { animation: none; }
+    .bb-all, .bb-prop [class], .bb-prop { transform-origin: 32px 34px; }
+    .bb-prop { pointer-events: none; }
+    [data-fx="skate"] .bb-all { animation: bbp-skater 2s ease-in-out; }
+    [data-fx="skate"] .bb-prop { transform-origin: 32px 60px; animation: bbp-board 2s ease-in-out both; }
+    @keyframes bbp-skater {
+      0%, 100% { transform: translateY(0) scale(0.9); }
+      22% { transform: translate(-14px, 0) scale(0.95, 0.8) rotate(-8deg); }
+      48% { transform: translate(0, -34px) scale(0.9) rotate(6deg); }
+      72% { transform: translate(14px, 0) scale(0.95, 0.8) rotate(8deg); }
+    }
+    @keyframes bbp-board {
+      0% { transform: translateX(-30px); opacity: 0; }
+      10% { opacity: 1; }
+      22% { transform: translateX(-14px) rotate(-4deg); }
+      48% { transform: translateY(-20px) scaleY(-1); }
+      72% { transform: translateX(14px) rotate(4deg); }
+      92% { opacity: 1; }
+      100% { transform: translateX(30px); opacity: 0; }
+    }
+    [data-fx="trampoline"] .bb-all { animation: bbp-bounce 2.1s linear; }
+    [data-fx="trampoline"] .bbp-mat { transform-origin: 32px 58px; animation: bbp-mat 0.7s ease-out 3; }
+    [data-fx="trampoline"] .bb-prop { animation: bbp-inout 2.1s both; }
+    @keyframes bbp-bounce {
+      0%, 33.3%, 66.6%, 100% { transform: translateY(0) scale(0.95, 0.8); animation-timing-function: cubic-bezier(0.2, 0.7, 0.5, 1); }
+      16.6% { transform: translateY(-20px) scale(0.85, 0.95); animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.3); }
+      50% { transform: translateY(-32px) scale(0.85, 0.95); animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.3); }
+      83% { transform: translateY(-44px) scale(0.85) rotate(200deg); animation-timing-function: ease-in; }
+      99.9% { transform: translateY(0) scale(0.95, 0.8) rotate(360deg); }
+    }
+    @keyframes bbp-mat { 0%, 100% { transform: translateY(4px) scaleY(1.5); } 30% { transform: translateY(-2px) scaleY(0.7); } 60% { transform: none; } }
+    @keyframes bbp-inout { 0%, 100% { opacity: 0; } 8%, 90% { opacity: 1; } }
+    [data-fx="rocket"] :is(.bb-all, .bbp-fly) { animation: bbp-rocket 2.4s ease-in-out both; }
+    [data-fx="rocket"] .bbp-jet { transform-origin: 32px 58px; animation: bbp-jet 0.12s linear infinite alternate; }
+    [data-fx="rocket"] .bbp-smoke { transform-origin: 32px 66px; animation: bbp-smoke 2.4s ease-out both; }
+    @keyframes bbp-rocket {
+      0% { transform: scale(0.75); }
+      6%, 14%, 22% { transform: translateX(-2px) scale(0.75); }
+      10%, 18%, 26% { transform: translateX(2px) scale(0.75); }
+      50% { transform: translateY(-150px) scale(0.6); opacity: 1; }
+      54%, 60% { transform: translateY(-150px) scale(0.6); opacity: 0; }
+      64% { opacity: 1; }
+      92%, 100% { transform: scale(0.75); }
+    }
+    @keyframes bbp-jet { from { transform: scaleY(0.7); } to { transform: scaleY(1.15); } }
+    @keyframes bbp-smoke {
+      0% { transform: scale(0.4); opacity: 0; }
+      25% { transform: scale(1); opacity: 0.9; }
+      55%, 80% { transform: scale(1.3, 1.1); opacity: 0; }
+      90% { transform: scale(0.9); opacity: 0.8; }
+      100% { transform: scale(1.2); opacity: 0; }
+    }
+    [data-fx="parachute"] .bb-all, [data-fx="parachute"] .bb-prop { transform-origin: 32px -30px; animation: bbp-drift 2.5s ease-in-out both; }
+    [data-fx="parachute"] .bbp-chute { transform-origin: 32px 26px; animation: bbp-fold 2.5s ease-in both; }
+    @keyframes bbp-drift {
+      0% { transform: translateY(-80px) rotate(0) scale(0.8); opacity: 0; }
+      12% { opacity: 1; }
+      25% { transform: translateY(-50px) rotate(14deg) scale(0.8); }
+      50% { transform: translateY(-26px) rotate(-14deg) scale(0.8); }
+      70% { transform: translateY(-6px) rotate(8deg) scale(0.8); }
+      84% { transform: translateY(12px) rotate(0) scale(0.8); }
+      100% { transform: none; }
+    }
+    @keyframes bbp-fold { 0%, 82% { transform: none; opacity: 1; } 100% { transform: scale(1.3, 0.1); opacity: 0; } }
+    [data-fx="bubble"] .bb-all { animation: bbp-floater 2.3s ease-in-out; }
+    [data-fx="bubble"] .bbp-bubble { animation: bbp-bubble 2.3s ease-in-out both; }
+    [data-fx="bubble"] .bbp-bit { --at: 1.6s; --up: -20px; }
+    @keyframes bbp-floater {
+      0% { transform: none; }
+      15% { transform: scale(0.75); }
+      40% { transform: translate(-5px, -14px) scale(0.75) rotate(-10deg); }
+      70% { transform: translate(3px, -20px) scale(0.75) rotate(8deg); }
+      88% { transform: translateY(5px) scale(1.15, 0.8); }
+      100% { transform: none; }
+    }
+    @keyframes bbp-bubble {
+      0% { transform: scale(0.2); opacity: 0; }
+      15% { transform: scale(1); opacity: 1; }
+      40% { transform: translate(-5px, -14px) scale(1.04, 0.97); }
+      70% { transform: translate(3px, -20px) scale(0.98, 1.03); opacity: 1; }
+      75%, 100% { transform: translate(3px, -20px) scale(1.35); opacity: 0; }
+    }
+    /* Six bits flying out from the middle: bubble drops, hat sparkles */
+    .bbp-bit { animation: bbp-burst 0.6s ease-out var(--at) both; }
+    @keyframes bbp-burst {
+      from { transform: translateY(var(--up, 0)) rotate(var(--a)) translateY(0) scale(0.5); opacity: 0; }
+      15% { opacity: 1; }
+      to { transform: translateY(var(--up, 0)) rotate(var(--a)) translateY(-30px) scale(1.2); opacity: 0; }
+    }
+    [data-fx="hula"] .bb-all { transform-origin: 32px 58px; animation: bbp-hips 0.5s ease-in-out 4; }
+    [data-fx="hula"] .bb-prop { animation: bbp-inout 2s both; }
+    [data-fx="hula"] .bbp-hoop { transform-origin: 32px 44px; animation: bbp-hoop 0.5s ease-in-out 4; }
+    [data-fx="hula"] .bbp-dash { stroke-dasharray: 10 14; animation: bbp-dash 0.4s linear infinite; }
+    @keyframes bbp-hips {
+      0%, 100% { transform: scale(0.85); }
+      25% { transform: translateX(-6px) scale(0.85) rotate(9deg); }
+      75% { transform: translateX(6px) scale(0.85) rotate(-9deg); }
+    }
+    @keyframes bbp-hoop {
+      0%, 100% { transform: none; }
+      25% { transform: translate(5px, -2px) rotate(-8deg); }
+      75% { transform: translate(-5px, -2px) rotate(8deg); }
+    }
+    @keyframes bbp-dash { to { stroke-dashoffset: -24; } }
+    [data-fx="juggle"] .bb-all { transform-origin: 32px 58px; animation: bbp-hips 0.8s ease-in-out 3; }
+    [data-fx="juggle"] .bb-prop { animation: bbp-inout 2.4s both; }
+    [data-fx="juggle"] .bbp-ball { transform-origin: 0 0; animation: bbp-ball 1.2s linear infinite; }
+    [data-fx="juggle"] .bbp-ball:nth-child(2) { animation-delay: -0.4s; }
+    [data-fx="juggle"] .bbp-ball:nth-child(3) { animation-delay: -0.8s; }
+    @keyframes bbp-ball {
+      0%, 100% { transform: translate(4px, 40px); }
+      12% { transform: translate(8px, 14px); }
+      24% { transform: translate(17px, -8px); }
+      35% { transform: translate(27px, -18px); }
+      42% { transform: translate(37px, -18px); }
+      53% { transform: translate(47px, -8px); }
+      65% { transform: translate(56px, 14px); }
+      77% { transform: translate(60px, 40px); }
+      88% { transform: translate(32px, 48px); }
+    }
+    [data-fx="magic"] .bb-all { transform-origin: 32px 50px; animation: bbp-vanish 2.4s ease-in-out; }
+    [data-fx="magic"] .bbp-hat { transform-origin: 32px 58px; animation: bbp-hat 2.4s ease-in-out both; }
+    [data-fx="magic"] .bbp-bit { --at: 1.5s; }
+    @keyframes bbp-vanish {
+      0%, 14% { transform: none; opacity: 1; }
+      22%, 62% { transform: scale(0.3); opacity: 0; }
+      80% { transform: translateY(-12px) scale(1.2); opacity: 1; }
+      100% { transform: none; }
+    }
+    @keyframes bbp-hat {
+      0% { transform: translateY(-80px) rotate(-20deg); opacity: 0; }
+      20% { transform: scale(1.1); opacity: 1; }
+      28%, 60% { transform: none; }
+      34%, 46% { transform: rotate(-7deg); }
+      40%, 52% { transform: rotate(7deg); }
+      64% { opacity: 1; }
+      80%, 100% { transform: translateY(-80px) rotate(25deg); opacity: 0; }
+    }
+    [data-fx="disco"] .bb-all { animation: bbp-groove 1.2s ease-in-out 2; }
+    [data-fx="disco"] .bb-prop { animation: bbp-inout 2.4s both; }
+    [data-fx="disco"] .bbp-disco { animation: bbp-ball-drop 2.4s ease-out both; }
+    [data-fx="disco"] .bbp-lights path { opacity: 0.15; animation: bbp-light 0.6s steps(1) infinite; }
+    [data-fx="disco"] .bbp-lights path:nth-child(2) { animation-delay: -0.2s; }
+    [data-fx="disco"] .bbp-lights path:nth-child(3) { animation-delay: -0.4s; }
+    @keyframes bbp-groove {
+      0%, 100% { transform: scale(0.85); }
+      20% { transform: translate(-10px, -4px) scale(0.85) rotate(-14deg); }
+      40% { transform: translate(-10px, 3px) scale(-0.85, 0.85) rotate(8deg); }
+      60% { transform: translate(10px, -4px) scale(-0.85, 0.85) rotate(-14deg); }
+      80% { transform: translate(10px, 3px) scale(0.85) rotate(12deg); }
+    }
+    @keyframes bbp-ball-drop { 0%, 100% { transform: translateY(-40px); } 15%, 88% { transform: none; } }
+    @keyframes bbp-light { 0% { opacity: 0.55; } 34% { opacity: 0.15; } }
+    [data-fx="lift"] .bb-all { transform-origin: 32px 60px; animation: bbp-lifter 2.4s ease-in-out; }
+    [data-fx="lift"] .bbp-bar { animation: bbp-bar 2.4s ease-in-out both; }
+    @keyframes bbp-lifter {
+      0%, 100% { transform: scale(0.9); }
+      12%, 20%, 28% { transform: translateX(-1.5px) scale(1, 0.72); }
+      16%, 24%, 32% { transform: translateX(1.5px) scale(1, 0.72); }
+      46%, 74% { transform: scale(0.85, 0.95); }
+      60% { transform: translateX(2px) scale(0.87, 0.93); }
+      86% { transform: scale(1, 0.75); }
+    }
+    @keyframes bbp-bar {
+      0% { transform: translateY(6px); opacity: 0; }
+      8%, 30% { transform: translateY(6px); opacity: 1; }
+      46%, 54%, 66% { transform: translateY(-54px); }
+      50%, 62%, 70% { transform: translateY(-54px) rotate(3deg); }
+      82% { transform: translateY(8px); }
+      87% { transform: translateY(0); }
+      92% { transform: translateY(6px); opacity: 1; }
+      100% { transform: translateY(6px); opacity: 0; }
     }
 
     /* Full-screen shows (bee-buddy.js buddyFullScreen): bee swarm, honey,
@@ -1631,6 +1834,8 @@
       30% { opacity: 1; }
       to { transform: translate(8px, -10px) scale(1.3); opacity: 0; }
     }
+    /* Hidden unless asleep or dizzy, but some browsers keep animating them anyway */
+    .bee-buddy:not([data-fx]) :is(.bb-zzz text, .bb-dizzy-eyes path) { animation: none; }
     @media (prefers-reduced-motion: reduce) {
       .fx-screen { display: none; }
       .bb-zzz text { animation: none; }
@@ -1773,7 +1978,17 @@
       cursor: not-allowed;
     }
 
-    .practice-form { display: flex; gap: 8px; }
+    .practice-form { display: flex; flex-wrap: wrap; gap: 8px; }
+    /* Beside Check, in blue. On phones the answer box takes its own row above both. */
+    .primary-btn.practice-unsure-btn { background: #7fb2f0; color: #10151f; box-shadow: none; }
+    .primary-btn.practice-unsure-btn:hover { background: #9cc5f6; }
+    .primary-btn.practice-unsure-btn:active { background: #6398d8; }
+    @media (max-width: 600px) {
+      .practice-form .practice-input { flex: 1 0 100%; }
+      .practice-form .primary-btn { flex: 1 1 auto; }
+    }
+    .fb-unsure { margin-top: 8px; font-weight: 600; color: var(--accent-hover); }
+    .history-unsure { color: var(--accent-hover); }
 
     .practice-input {
       flex: 1;
@@ -2119,14 +2334,10 @@
     }
     .letter-btn.active .letter-grade { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5); }
     .mode-picker { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-    .mode-option.mode-learned { grid-column: 1 / -1; }
-    @media (min-width: 480px) {
-      .mode-picker { grid-template-columns: repeat(3, 1fr); }
-      .mode-option.mode-learned { grid-column: auto; }
-    }
-    @media (min-width: 700px) { .mode-picker { grid-template-columns: repeat(5, 1fr); } }
+    @media (min-width: 480px) { .mode-picker { grid-template-columns: repeat(3, 1fr); } } /* six groups show in every set */
     .mode-option.mode-learned .mode-count { color: var(--accent); }
-    .mode-option.mode-ever-wrong .mode-count { color: var(--warning); }
+    .mode-option.mode-ever-wrong .mode-count, .mode-option.mode-earlier-wrong .mode-count { color: var(--warning); }
+    .mode-option.mode-unsure .mode-count { color: var(--accent); }
     .mode-option {
       position: relative;
       display: flex;
@@ -2201,7 +2412,7 @@
       border: 1px solid var(--border);
       overflow: hidden;
     }
-    .timer-fill { height: 100%; width: 100%; background: var(--success); border-radius: 999px; transition: width 0.25s linear, background 0.3s ease; }
+    .timer-fill { height: 100%; width: 100%; background: var(--success); border-radius: 999px; transition: transform 0.25s linear, background 0.3s ease; }
     .timer-text { min-width: 3.2em; text-align: right; font-weight: 800; font-size: 16px; font-variant-numeric: tabular-nums; color: var(--success); }
     .timer.warn .timer-fill { background: var(--warning); }
     .timer.warn .timer-text { color: var(--warning); }
@@ -2582,6 +2793,7 @@
   <symbol id="i-hourglass" viewBox="0 0 24 24"><path d="M6.5 3h11M6.5 21h11M7.5 3c0 5 9 6 9 9s-9 4-9 9M16.5 3c0 5-9 6-9 9s9 4 9 9"/></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
   <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.4v.1"/></symbol>
+  <symbol id="i-question" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.3 9.5a2.8 2.8 0 1 1 4 2.6c-.9.4-1.3 1-1.3 2M12 16.9v.1"/></symbol>
   <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12 20 3M16.5 6.5 19 9M14 9.5l2 2"/></symbol>
   <symbol id="i-unlock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7a4 4 0 0 1 7.6-1.7"/></symbol>
   <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
@@ -2745,6 +2957,7 @@
           <div class="select-group-label">Practice</div>
           <label class="multi-select-option"><input type="checkbox" value="practice-ever-wrong" />Ever spelled wrong</label>
           <label class="multi-select-option"><input type="checkbox" value="practice-always-right" />Always right</label>
+          <label class="multi-select-option"><input type="checkbox" value="practice-unsure" />Not sure</label>
           <label class="multi-select-option"><input type="checkbox" value="practice-pending" />Not practiced</label>
           <button type="button" class="filter-default-btn"></button>
         </div>
@@ -2990,6 +3203,7 @@
           <svg id="beeBuddyFigure" class="bb-figure" viewBox="0 0 64 64" aria-hidden="true"></svg>
           <p id="beeBuddySpeech" class="bb-speech" hidden></p>
           <!-- Sound effects on/off (sfx.js) -->
+          <button type="button" id="beeToggle" class="sfx-toggle bee-toggle" aria-label="Bee animations" aria-pressed="true">🐝</button>
           <button type="button" id="sfxToggle" class="sfx-toggle" aria-label="Sound effects" aria-pressed="true">🔊</button>
         </div>
         <!-- Start -->
@@ -3018,6 +3232,18 @@
               <span class="mode-check" aria-hidden="true"></span>
               <span class="mode-name"><svg class="ic" aria-hidden="true"><use href="#i-x-circle"/></svg>Wrong</span>
               <span class="mode-count" id="modeCountWrong"></span>
+            </label>
+            <label class="mode-option mode-earlier-wrong" title="Ever spelled wrong in an earlier set" hidden>
+              <input type="checkbox" name="practiceMode" value="earlierWrong" />
+              <span class="mode-check" aria-hidden="true"></span>
+              <span class="mode-name"><svg class="ic" aria-hidden="true"><use href="#i-repeat"/></svg>Wrong in earlier sets</span>
+              <span class="mode-count" id="modeCountEarlierWrong"></span>
+            </label>
+            <label class="mode-option mode-unsure" title="Marked “Not sure” in a test, until spelled right without it">
+              <input type="checkbox" name="practiceMode" value="unsure" checked />
+              <span class="mode-check" aria-hidden="true"></span>
+              <span class="mode-name"><svg class="ic" aria-hidden="true"><use href="#i-question"/></svg>Not sure</span>
+              <span class="mode-count" id="modeCountUnsure"></span>
             </label>
             <!-- Locked: words must be learned before they're tested (tapping it explains why) -->
             <label class="mode-option mode-pending disabled" title="Finish the learning first">
@@ -3058,7 +3284,7 @@
               <button type="button" class="link-btn" id="parentCancelBtn">Cancel</button>
             </form>
           </dialog>
-          <p class="practice-hint mode-hint">Tap to include or leave out a group. <span id="practiceLearnedHint">Completed in Learning = opened on the Learning card or practised in any set, and not practised yet in Foundations. It unlocks at 50 words.</span> Ever spelled wrong = wrong in any attempt in the picked set, even if right since.</p>
+          <p class="practice-hint mode-hint">Tap to include or leave out a group. <span id="practiceLearnedHint">Completed in Learning = opened on the Learning card or practised in any set, and not practised yet in Foundations. It unlocks at 50 words.</span> Ever spelled wrong = wrong in any attempt in the picked set, even if right since. <span id="practiceEarlierHint" hidden>Wrong in earlier sets = ever spelled wrong in the sets before this one; a word clears once it's spelled right here.</span> Not sure = you marked it in a test; it clears when you spell it right without Not sure.</p>
           <p class="practice-hint" id="lockOffNote" hidden><svg class="ic" aria-hidden="true"><use href="#i-unlock"/></svg>50-word lock is off for the next test. <button type="button" class="link-btn" id="lockOnBtn">Turn it back on</button></p>
           <label class="correction-toggle" for="practiceShuffle">
             <input id="practiceShuffle" type="checkbox" checked />
@@ -3142,6 +3368,7 @@
               aria-label="Type the spelling"
             />
             <button type="submit" class="primary-btn" id="practiceCheckBtn">Check</button>
+            <button type="button" class="primary-btn practice-unsure-btn" id="practiceUnsureBtn" title="Checks your spelling and saves the word to revise later"><svg class="ic" aria-hidden="true"><use href="#i-question"/></svg>Check, but not sure</button>
           </form>
 
           <div id="practiceFeedback" class="practice-feedback" hidden aria-live="polite"></div>
@@ -3378,10 +3605,10 @@
 <dialog id="drillDialog" class="drill-dialog" aria-labelledby="drillTitle"></dialog>
 
 <!-- Bump ?v= on every release so phones fetch the new code instead of a cached copy -->
-<script src="spelling-help.js?v=2026111905"></script>
-<script src="app.js?v=2026120601"></script>
-<script src="sfx.js?v=2026120203"></script>
-<script src="bee-buddy.js?v=2026111105"></script>
+<script src="spelling-help.js?v=2026122901"></script>
+<script src="app.js?v=2026122906"></script>
+<script src="sfx.js?v=2026122902"></script>
+<script src="bee-buddy.js?v=2026122906"></script>
 <script>
   (() => {
     const hideKey = "spelling-bee:hide-champion-welcome";
@@ -3406,10 +3633,10 @@
     sfxChampion(welcome);
   })();
 </script>
-<script src="face-bee.js?v=2026111102"></script>
-<script src="learn-bee.js?v=2026111104"></script>
-<script src="practice.js?v=2026120207"></script>
-<script src="practice-results.js?v=2026120203"></script>
-<script src="patterns.js?v=2026120204"></script>
+<script src="face-bee.js?v=2026122902"></script>
+<script src="learn-bee.js?v=2026122901"></script>
+<script src="practice.js?v=2026122905"></script>
+<script src="practice-results.js?v=2026122901"></script>
+<script src="patterns.js?v=2026122901"></script>
 </body>
 </html>

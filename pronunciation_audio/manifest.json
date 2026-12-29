@@ -26,6 +26,12 @@
       {"written": "əˈbrādər", "ipa": "əˈbɹeɪdɚ", "audio_url": "mw_audio/a/synth_abrader.wav"}
     ]
   },
+  "Abrahamic": {
+    "source": "https://dictionary.cambridge.org/us/pronunciation/english/abrahamic",
+    "variants": [
+      {"written": "ˌeɪbɹəˈhæmɪk", "ipa": "ˌeɪbɹəˈhæmɪk", "audio_url": "mw_audio/a/synth_abrahamic.wav"}
+    ]
+  },
   "abraum": {
     "source": "https://www.merriam-webster.com/dictionary/abraum",
     "variants": [
@@ -322,6 +328,13 @@
     "variants": [
       {"written": "ˈī-tə-ˌtä-kē-ən", "ipa": "ˈaɪ.tə.ˌtɑ.ki.ən", "audio_url": "mw_audio/a/synth_aitutakian.wav"},
       {"written": "ˌī-tə-ˈtä-kē-ən", "ipa": "ˌaɪ.tə.ˈtɑ.ki.ən", "audio_url": "mw_audio/a/synth_aitutakian-2.wav"}
+    ]
+  },
+  "ajimez": {
+    "source": "https://www.merriam-webster.com/dictionary/ajimez",
+    "variants": [
+      {"written": "ä-ḵē-ˈmāth", "ipa": "axiːˈmeːθ", "audio_url": "mw_audio/a/synth_ajimez.wav", "renderer": "marytts"},
+      {"written": "ä-ḵē-ˈmās", "ipa": "axiːˈmeːs", "audio_url": "mw_audio/a/synth_ajimez-2.wav", "renderer": "marytts"}
     ]
   },
   "akkum": {
@@ -673,6 +686,12 @@
       {"written": "ˈär-tā-pō-ˈver-ə", "audio_url": "https://media.merriam-webster.com/audio/prons/en/us/mp3/a/arte_p01.mp3"}
     ]
   },
+  "as nas": {
+    "source": "https://en.wikipedia.org/wiki/As-Nas",
+    "variants": [
+      {"written": "ɑs ˈnɑs", "ipa": "ɑs ˈnɑs", "audio_url": "mw_audio/a/synth_as-nas.wav", "label": "Approximate"}
+    ]
+  },
   "asado": {
     "source": "https://www.merriam-webster.com/dictionary/asado",
     "variants": [
@@ -754,6 +773,12 @@
       {"written": "ˌōˈblə̄", "ipa": "ˌoʊ ˈbləː", "audio_url": "mw_audio/a/synth_au-bleu-4.wav"},
       {"written": "ōˈblü", "ipa": "oʊ ˈblu", "audio_url": "mw_audio/a/synth_au-bleu-5.wav"},
       {"written": "ˌōˈblü", "ipa": "ˌoʊ ˈblu", "audio_url": "mw_audio/a/synth_au-bleu-6.wav"}
+    ]
+  },
+  "auftaktigkeit": {
+    "source": "https://www.merriam-webster.com/dictionary/auftaktigkeit",
+    "variants": [
+      {"written": "ˈau̇fˌtäktiḵˌkīt", "ipa": "ˈaʊfˌtaktɪçˌkaɪt", "audio_url": "mw_audio/a/synth_auftaktigkeit.wav", "renderer": "marytts"}
     ]
   },
   "aughts": {
@@ -949,6 +974,12 @@
     "source": "https://www.merriam-webster.com/dictionary/beloid",
     "variants": [
       {"written": "ˈbē-ˌlȯid", "ipa": "ˈbiˌlɔɪd", "audio_url": "mw_audio/b/synth_beloid.wav"}
+    ]
+  },
+  "berghaan": {
+    "source": "https://www.merriam-webster.com/dictionary/berghaan",
+    "variants": [
+      {"written": "ˈberḵˌhän", "ipa": "ˈbɛrxˌhan", "audio_url": "mw_audio/b/synth_berghaan.wav", "renderer": "marytts"}
     ]
   },
   "Bernoulli effect": {
@@ -1211,6 +1242,12 @@
     "source": "https://www.merriam-webster.com/medical/brontophobia",
     "variants": [
       {"written": "ˌbränt-ə-ˈfō-bē-ə", "ipa": "ˌbɹɑnt.əˈfoʊ.bi.ə", "audio_url": "mw_audio/b/synth_brontophobia.wav"}
+    ]
+  },
+  "bulgogi": {
+    "source": "https://dictionary.cambridge.org/pronunciation/english/bulgogi",
+    "variants": [
+      {"written": "bʊlˈɡoʊɡi", "ipa": "bʊlˈɡoʊɡi", "audio_url": "mw_audio/b/synth_bulgogi.wav"}
     ]
   },
   "bungee": {
@@ -1489,10 +1526,28 @@
       {"written": "shəˈmät", "ipa": "ʃəˈmɑt", "audio_url": "mw_audio/c/synth_chamotte.wav"}
     ]
   },
+  "chapon": {
+    "source": "https://www.merriam-webster.com/dictionary/chapon",
+    "variants": [
+      {"written": "shaˈpōⁿ", "ipa": "ʃaˈpɔ̃", "audio_url": "mw_audio/c/synth_chapon.wav", "renderer": "marytts"}
+    ]
+  },
   "chastushka": {
     "source": "https://www.merriam-webster.com/dictionary/chastushka",
     "variants": [
       {"written": "chaˈstu̇shkə", "ipa": "tʃæ.ˈstʊʃ.kə", "audio_url": "mw_audio/c/synth_chastushka.wav"}
+    ]
+  },
+  "chaton": {
+    "source": "https://www.merriam-webster.com/dictionary/chaton",
+    "variants": [
+      {"written": "shaˈtōⁿ", "ipa": "ʃaˈtɔ̃", "audio_url": "mw_audio/c/synth_chaton.wav", "renderer": "marytts"}
+    ]
+  },
+  "chaudron": {
+    "source": "https://www.merriam-webster.com/dictionary/chaudron",
+    "variants": [
+      {"written": "shōˈdrōⁿ", "ipa": "ʃoˈdʁɔ̃", "audio_url": "mw_audio/c/synth_chaudron.wav", "renderer": "marytts"}
     ]
   },
   "chauve-souris": {
@@ -1687,6 +1742,12 @@
       {"written": "kōn-ˈfȯrtsə", "ipa": "koʊn ˈfɔɹt.sə", "audio_url": "mw_audio/c/synth_con-forza-6.wav"}
     ]
   },
+  "concours": {
+    "source": "https://www.merriam-webster.com/dictionary/concours",
+    "variants": [
+      {"written": "kōⁿˈku̇r", "ipa": "kɔ̃ˈkuʁ", "audio_url": "mw_audio/c/synth_concours.wav", "renderer": "marytts"}
+    ]
+  },
   "condiments": {
     "source": "https://www.merriam-webster.com/dictionary/condiment",
     "variants": [
@@ -1854,6 +1915,12 @@
     "source": "https://www.merriam-webster.com/dictionary/crokinole",
     "variants": [
       {"written": "ˈkrōkəˌnōl", "ipa": "ˈkɹoʊkəˌnoʊl", "audio_url": "mw_audio/c/synth_crokinole.wav"}
+    ]
+  },
+  "croquembouche": {
+    "source": "https://www.merriam-webster.com/dictionary/croquembouche",
+    "variants": [
+      {"written": "krȯkäⁿbüsh", "ipa": "kʁɔkɑ̃buʃ", "audio_url": "mw_audio/c/synth_croquembouche.wav", "renderer": "marytts"}
     ]
   },
   "cryptozoa": {
@@ -2295,6 +2362,12 @@
       {"written": "im-ˈblā-zᵊnd", "ipa": "ɪmˈbleɪ.zənd", "audio_url": "mw_audio/e/synth_emblazoned.wav"}
     ]
   },
+  "en arrière": {
+    "source": "https://www.merriam-webster.com/dictionary/en%20arri%C3%A8re",
+    "variants": [
+      {"written": "äⁿ nȧryeer", "ipa": "ɑ̃ naʁjɛʁ", "audio_url": "mw_audio/e/synth_en-arriere.wav", "renderer": "marytts"}
+    ]
+  },
   "Enoch Arden": {
     "source": "https://www.merriam-webster.com/dictionary/Enoch%20Arden",
     "variants": [
@@ -2383,6 +2456,13 @@
       {"written": "ish-ˈchētˌȯr", "ipa": "ɪʃ.ˈtʃit.ˌɔɹ", "audio_url": "mw_audio/e/synth_escheator-4.wav"},
       {"written": "is-ˈchētˌȯər", "ipa": "ɪs.ˈtʃit.ˌɔ.əɹ", "audio_url": "mw_audio/e/synth_escheator-5.wav"},
       {"written": "ish-ˈchētˌȯər", "ipa": "ɪʃ.ˈtʃit.ˌɔ.əɹ", "audio_url": "mw_audio/e/synth_escheator-6.wav"}
+    ]
+  },
+  "esclandre": {
+    "source": "https://www.merriam-webster.com/dictionary/esclandre",
+    "variants": [
+      {"written": "esklääⁿdr", "ipa": "ɛsklɑ̃dʁ", "audio_url": "mw_audio/e/synth_esclandre.wav", "renderer": "marytts"},
+      {"written": "esklääⁿdrə", "ipa": "ɛsklɑ̃dʁə", "audio_url": "mw_audio/e/synth_esclandre-2.wav", "renderer": "marytts"}
     ]
   },
   "estrepe": {
@@ -3777,6 +3857,12 @@
       {"written": "ˈlābərˌvu̇rst", "ipa": "ˈleɪ.bɚ.ˌvʊɹst", "audio_url": "mw_audio/l/synth_leberwurst.wav"}
     ]
   },
+  "lebkuchen": {
+    "source": "https://www.merriam-webster.com/dictionary/lebkuchen",
+    "variants": [
+      {"written": "ˈlāpˌküḵən", "ipa": "ˈleːpˌkuːxən", "audio_url": "mw_audio/l/synth_lebkuchen.wav", "renderer": "marytts"}
+    ]
+  },
   "lefse": {
     "source": "https://www.merriam-webster.com/dictionary/lefse",
     "variants": [
@@ -3939,6 +4025,12 @@
       {"written": "ˈmā-dᵊn-ˌher", "audio_url": "https://media.merriam-webster.com/audio/prons/en/us/mp3/m/maide01m.mp3"}
     ]
   },
+  "makhorka": {
+    "source": "https://www.merriam-webster.com/dictionary/makhorka",
+    "variants": [
+      {"written": "məˈḵȯrkə", "ipa": "məˈxɔrkə", "audio_url": "mw_audio/m/synth_makhorka.wav", "renderer": "marytts"}
+    ]
+  },
   "makluk": {
     "source": "https://www.merriam-webster.com/dictionary/makluk",
     "variants": [
@@ -4014,6 +4106,12 @@
     "source": "https://www.merriam-webster.com/dictionary/marcescent",
     "variants": [
       {"written": "märˈsesənt", "ipa": "mɑɹ.ˈsɛ.sənt", "audio_url": "mw_audio/m/synth_marcescent.wav"}
+    ]
+  },
+  "maringouin": {
+    "source": "https://www.merriam-webster.com/dictionary/maringouin",
+    "variants": [
+      {"written": "ˌmaraⁿˈgwaⁿ", "ipa": "ˌmaʁɛ̃ˈɡwɛ̃", "audio_url": "mw_audio/m/synth_maringouin.wav", "renderer": "marytts"}
     ]
   },
   "marram": {
@@ -4262,6 +4360,12 @@
       {"written": "ˈmistəˌsēts", "ipa": "ˈmɪstəˌsits", "audio_url": "mw_audio/m/synth_mysticetes.wav"}
     ]
   },
+  "mässig": {
+    "source": "https://www.merriam-webster.com/dictionary/m%C3%A4ssig",
+    "variants": [
+      {"written": "ˈmāsiḵ", "ipa": "ˈmeːsɪç", "audio_url": "mw_audio/m/synth_massig.wav", "renderer": "marytts"}
+    ]
+  },
   "Nabal": {
     "source": "https://www.merriam-webster.com/dictionary/Nabal",
     "variants": [
@@ -4296,6 +4400,12 @@
     "source": "https://www.merriam-webster.com/dictionary/navarch",
     "variants": [
       {"written": "ˈnāˌvärk", "ipa": "ˈneɪ.ˌvɑɹk", "audio_url": "mw_audio/n/synth_navarch.wav"}
+    ]
+  },
+  "navarin": {
+    "source": "https://www.merriam-webster.com/dictionary/navarin",
+    "variants": [
+      {"written": "nȧvȧraⁿ", "ipa": "navaʁɛ̃", "audio_url": "mw_audio/n/synth_navarin.wav", "renderer": "marytts"}
     ]
   },
   "naysayers": {
@@ -4579,6 +4689,12 @@
       {"written": "ȯrfevrərē", "ipa": "ɔɹfɛvɹɚi", "audio_url": "mw_audio/o/synth_orfevrerie.wav"}
     ]
   },
+  "orphéon": {
+    "source": "https://www.merriam-webster.com/dictionary/orph%C3%A9on",
+    "variants": [
+      {"written": "ȯrfāōⁿ", "ipa": "ɔʁfeɔ̃", "audio_url": "mw_audio/o/synth_orpheon.wav", "renderer": "marytts"}
+    ]
+  },
   "orthros": {
     "source": "https://www.merriam-webster.com/dictionary/orthros",
     "variants": [
@@ -4720,6 +4836,12 @@
       {"written": "ˌparəˈzōnēəm", "ipa": "ˌpæɹəˈzoʊniəm", "audio_url": "mw_audio/p/synth_parazonium.wav"}
     ]
   },
+  "Parmentier": {
+    "source": "https://www.merriam-webster.com/dictionary/Parmentier",
+    "variants": [
+      {"written": "pȧrmäⁿ‧tyā", "ipa": "paʁmɑ̃tje", "audio_url": "mw_audio/p/synth_parmentier.wav", "renderer": "marytts"}
+    ]
+  },
   "pasilla": {
     "source": "https://www.merriam-webster.com/dictionary/pasilla",
     "variants": [
@@ -4727,6 +4849,12 @@
       {"written": "pəˈsēyä", "ipa": "pə.ˈsi.jɑ", "audio_url": "mw_audio/p/synth_pasilla-2.wav"},
       {"written": "päˈsēyə", "ipa": "pɑ.ˈsi.jə", "audio_url": "mw_audio/p/synth_pasilla-3.wav"},
       {"written": "pəˈsēyə", "ipa": "pə.ˈsi.jə", "audio_url": "mw_audio/p/synth_pasilla-4.wav"}
+    ]
+  },
+  "paskha": {
+    "source": "https://www.merriam-webster.com/dictionary/paskha",
+    "variants": [
+      {"written": "ˈpäsḵə", "ipa": "ˈpasxə", "audio_url": "mw_audio/p/synth_paskha.wav", "renderer": "marytts"}
     ]
   },
   "patches": {
@@ -4739,6 +4867,12 @@
     "source": "https://www.merriam-webster.com/dictionary/patel",
     "variants": [
       {"written": "pəˈtel", "ipa": "pəˈtɛl", "audio_url": "mw_audio/p/synth_patel.wav"}
+    ]
+  },
+  "Patripassianism": {
+    "source": "https://usmcmin.org/dictionary/patripassianism.html",
+    "variants": [
+      {"written": "ˌpætɹɪˈpæsiənɪzəm", "ipa": "ˌpætɹɪˈpæsiənɪzəm", "audio_url": "mw_audio/p/synth_patripassianism.wav"}
     ]
   },
   "pearls": {
@@ -4801,6 +4935,12 @@
       {"written": "ˌpərzēˈen", "ipa": "ˌpɚziˈɛn", "audio_url": "mw_audio/p/synth_persienne-2.wav"},
       {"written": "ˈpərsēˌen", "ipa": "ˈpɚsiˌɛn", "audio_url": "mw_audio/p/synth_persienne-3.wav"},
       {"written": "ˌpərsēˈen", "ipa": "ˌpɚsiˈɛn", "audio_url": "mw_audio/p/synth_persienne-4.wav"}
+    ]
+  },
+  "personeity": {
+    "source": "https://en.wiktionary.org/wiki/personeity",
+    "variants": [
+      {"written": "ˌpɝsəˈniəti", "ipa": "ˌpɝsəˈniəti", "audio_url": "mw_audio/p/synth_personeity.wav", "label": "Approximate"}
     ]
   },
   "pertussal": {
@@ -4909,6 +5049,13 @@
       {"written": "ˈpädˌsnaprē", "ipa": "ˈpɑdˌsnæpɹi", "audio_url": "mw_audio/p/synth_podsnappery-2.wav"},
       {"written": "pädˈsnapərē", "ipa": "pɑdˈsnæpɚi", "audio_url": "mw_audio/p/synth_podsnappery-3.wav"},
       {"written": "pädˈsnaprē", "ipa": "pɑdˈsnæpɹi", "audio_url": "mw_audio/p/synth_podsnappery-4.wav"}
+    ]
+  },
+  "pointillage": {
+    "source": "https://www.merriam-webster.com/dictionary/pointillage",
+    "variants": [
+      {"written": "ˌpwaⁿtēˈyäzh", "ipa": "ˌpwɛ̃tiˈjaʒ", "audio_url": "mw_audio/p/synth_pointillage.wav", "renderer": "marytts"},
+      {"written": "ˌpwaⁿtēˈäzh", "ipa": "ˌpwɛ̃tiˈaʒ", "audio_url": "mw_audio/p/synth_pointillage-2.wav", "renderer": "marytts"}
     ]
   },
   "polarized": {
@@ -5222,6 +5369,12 @@
       {"written": "ˌrarēˈōrə", "ipa": "ˌɹæɹiˈoʊɹə", "audio_url": "mw_audio/r/synth_rariora.wav"}
     ]
   },
+  "rasorial": {
+    "source": "https://upload.wikimedia.org/wikipedia/commons/8/86/The_Century_dictionary_-_an_encyclopedic_lexicon_of_the_English_language-_prepared_under_the_superintendence_of_William_Dwight_Whitney_%28IA_centurydictipt1700whituoft%29.pdf#page=98",
+    "variants": [
+      {"written": "ɹeɪˈsɔɹiəl", "ipa": "ɹeɪˈsɔɹiəl", "audio_url": "mw_audio/r/synth_rasorial.wav"}
+    ]
+  },
   "Rayleigh wave": {
     "source": "https://www.merriam-webster.com/dictionary/Rayleigh%20wave",
     "variants": [
@@ -5232,6 +5385,12 @@
     "source": "https://www.merriam-webster.com/dictionary/rebab",
     "variants": [
       {"written": "rə̇ˈbäb", "ipa": "ɹɪˈbɑb", "audio_url": "mw_audio/r/synth_rebab.wav"}
+    ]
+  },
+  "reboation": {
+    "source": "https://www.1828.mshaffer.com/d/word/reboation",
+    "variants": [
+      {"written": "ˌɹiboʊˈeɪʃən", "ipa": "ˌɹiboʊˈeɪʃən", "audio_url": "mw_audio/r/synth_reboation.wav"}
     ]
   },
   "recanted": {
@@ -5346,6 +5505,12 @@
       {"written": "rəˈthīmēə", "ipa": "ɹəˈθaɪmiə", "audio_url": "mw_audio/r/synth_rhathymia.wav"}
     ]
   },
+  "rinceau": {
+    "source": "https://www.merriam-webster.com/dictionary/rinceau",
+    "variants": [
+      {"written": "raⁿˈsō", "ipa": "ʁɛ̃ˈso", "audio_url": "mw_audio/r/synth_rinceau.wav", "renderer": "marytts"}
+    ]
+  },
   "risposta": {
     "source": "https://www.merriam-webster.com/dictionary/risposta",
     "variants": [
@@ -5356,6 +5521,13 @@
     "source": "https://www.merriam-webster.com/dictionary/Robigalia",
     "variants": [
       {"written": "ˌrōbəˈgālēə", "ipa": "ˌɹoʊ.bə.ˈɡeɪ.li.ə", "audio_url": "mw_audio/r/synth_robigalia.wav"}
+    ]
+  },
+  "roi fainéant": {
+    "source": "https://www.merriam-webster.com/dictionary/roi%20fain%C3%A9ant",
+    "variants": [
+      {"written": "rwä ˌfā(ˌ)nāˈäⁿ", "ipa": "ʁwa feneɑ̃", "audio_url": "mw_audio/r/synth_roi-faineant.wav", "renderer": "marytts"},
+      {"written": "rəwä ˌfā(ˌ)nāˈäⁿ", "ipa": "ʁəwa feneɑ̃", "audio_url": "mw_audio/r/synth_roi-faineant-2.wav", "renderer": "marytts"}
     ]
   },
   "romeite": {
@@ -5413,6 +5585,12 @@
     "variants": [
       {"written": "ˈrüˌel", "ipa": "ˈɹu.ˌɛl", "audio_url": "mw_audio/r/synth_ruelle.wav"},
       {"written": "rüˈel", "ipa": "ɹu.ˈɛl", "audio_url": "mw_audio/r/synth_ruelle-2.wav"}
+    ]
+  },
+  "rupicolous": {
+    "source": "https://www.collinsdictionary.com/dictionary/english/rupicolous",
+    "variants": [
+      {"written": "ɹuˈpɪkələs", "ipa": "ɹuˈpɪkələs", "audio_url": "mw_audio/r/synth_rupicolous.wav"}
     ]
   },
   "ruscus": {
@@ -5516,6 +5694,12 @@
     "variants": [
       {"written": "ˈsaŋlēər", "ipa": "ˈsæŋ.li.əɹ", "audio_url": "mw_audio/s/synth_sanglier.wav"},
       {"written": "ˈsaŋlēə", "ipa": "ˈsæŋ.li.ə", "audio_url": "mw_audio/s/synth_sanglier-2.wav"}
+    ]
+  },
+  "santon": {
+    "source": "https://www.merriam-webster.com/dictionary/santon",
+    "variants": [
+      {"written": "säⁿtōⁿ", "ipa": "sɑ̃tɔ̃", "audio_url": "mw_audio/s/synth_santon.wav", "renderer": "marytts"}
     ]
   },
   "Saoshyant": {
@@ -5664,6 +5848,12 @@
     "variants": [
       {"written": "ˈsha-ˌdōz", "ipa": "ˈʃæˌdoʊz", "audio_url": "mw_audio/s/synth_shadows.wav"},
       {"written": "ˈsha-dōz", "ipa": "ˈʃæ.doʊz", "audio_url": "mw_audio/s/synth_shadows-2.wav"}
+    ]
+  },
+  "shanachie": {
+    "source": "https://www.ahdictionary.com/word/search.html?q=shanachie",
+    "variants": [
+      {"written": "ˈʃænəki", "ipa": "ˈʃænəki", "audio_url": "mw_audio/s/synth_shanachie.wav"}
     ]
   },
   "shazam": {
@@ -6121,6 +6311,18 @@
       {"written": "ˈtanə̇nd", "ipa": "ˈtæ.nɪnd", "audio_url": "mw_audio/t/synth_tannined.wav"}
     ]
   },
+  "tantième": {
+    "source": "https://www.merriam-webster.com/dictionary/tanti%C3%A8me",
+    "variants": [
+      {"written": "täⁿ‧tyem", "ipa": "tɑ̃tjɛm", "audio_url": "mw_audio/t/synth_tantieme.wav", "renderer": "marytts"}
+    ]
+  },
+  "taoiseach": {
+    "source": "https://www.merriam-webster.com/dictionary/taoiseach",
+    "variants": [
+      {"written": "ˈthēshəḵ", "ipa": "ˈθiːʃəx", "audio_url": "mw_audio/t/synth_taoiseach.wav", "renderer": "marytts"}
+    ]
+  },
   "Tchefuncte": {
     "source": "https://www.merriam-webster.com/dictionary/Tchefuncte",
     "variants": [
@@ -6166,10 +6368,22 @@
       {"written": "ˌtāmələˈkätᵊl", "ipa": "ˌteɪ.mə.lə.ˈkɑ.təl", "audio_url": "mw_audio/t/synth_temalacatl.wav"}
     ]
   },
+  "tempean": {
+    "source": "https://cdigital.cabu.uanl.mx/fl/29/1020124866/1020124866_010.pdf#page=3",
+    "variants": [
+      {"written": "tɛmˈpiən", "ipa": "tɛmˈpiən", "audio_url": "mw_audio/t/synth_tempean.wav"}
+    ]
+  },
   "tenaciously": {
     "source": "https://www.merriam-webster.com/dictionary/tenacious",
     "variants": [
       {"written": "tə-ˈnā-shəslē", "ipa": "təˈneɪ.ʃəsli", "audio_url": "mw_audio/t/synth_tenaciously.wav"}
+    ]
+  },
+  "tenendum": {
+    "source": "https://www.law-dictionary.org/definitions-t/tenendum",
+    "variants": [
+      {"written": "tɪˈnɛndəm", "ipa": "tɪˈnɛndəm", "audio_url": "mw_audio/t/synth_tenendum.wav", "label": "Approximate"}
     ]
   },
   "teneramente": {
@@ -6178,6 +6392,12 @@
       {"written": "ˌtenərəˈmentē", "ipa": "ˌtɛ.nə.ɹə.ˈmɛn.ti", "audio_url": "mw_audio/t/synth_teneramente.wav"},
       {"written": "ˌtenərəˈmenˌtā", "ipa": "ˌtɛ.nə.ɹə.ˈmɛn.ˌteɪ", "audio_url": "mw_audio/t/synth_teneramente-2.wav"},
       {"written": "ˌtenərəˈmentā", "ipa": "ˌtɛ.nə.ɹə.ˈmɛn.teɪ", "audio_url": "mw_audio/t/synth_teneramente-3.wav"}
+    ]
+  },
+  "tenue": {
+    "source": "https://www.merriam-webster.com/dictionary/tenue",
+    "variants": [
+      {"written": "tənᵫ̅", "ipa": "təny", "audio_url": "mw_audio/t/synth_tenue.wav", "renderer": "marytts"}
     ]
   },
   "teratism": {
@@ -6203,6 +6423,12 @@
     "source": "https://www.merriam-webster.com/dictionary/tetrapteran",
     "variants": [
       {"written": "teˈtraptərən", "ipa": "tɛˈtɹæptɚən", "audio_url": "mw_audio/t/synth_tetrapteran.wav"}
+    ]
+  },
+  "theomachy": {
+    "source": "https://en.wiktionary.org/wiki/theomachy",
+    "variants": [
+      {"written": "θiˈɑməki", "ipa": "θiˈɑməki", "audio_url": "mw_audio/t/synth_theomachy.wav"}
     ]
   },
   "theriatrics": {
@@ -6535,6 +6761,13 @@
       {"written": "ˈən-jə-ˌlā-tiŋ", "ipa": "ˈʌn.dʒə.ˌleɪ.tɪŋ", "audio_url": "mw_audio/u/synth_undulating.wav"},
       {"written": "ˈən-dyə-ˌlā-tiŋ", "ipa": "ˈʌn.djə.ˌleɪ.tɪŋ", "audio_url": "mw_audio/u/synth_undulating-2.wav"},
       {"written": "ˈən-də-ˌlā-tiŋ", "ipa": "ˈʌn.də.ˌleɪ.tɪŋ", "audio_url": "mw_audio/u/synth_undulating-3.wav"}
+    ]
+  },
+  "unguiculate": {
+    "source": "https://www.collinsdictionary.com/dictionary/english/unguiculate",
+    "variants": [
+      {"written": "ʌŋˈɡwɪkjʊlɪt", "ipa": "ʌŋˈɡwɪkjʊlɪt", "audio_url": "mw_audio/u/synth_unguiculate.wav"},
+      {"written": "ʌŋˈɡwɪkjʊˌleɪt", "ipa": "ʌŋˈɡwɪkjʊˌleɪt", "audio_url": "mw_audio/u/synth_unguiculate-2.wav"}
     ]
   },
   "unilaterally": {
@@ -6942,6 +7175,12 @@
     "source": "https://www.merriam-webster.com/dictionary/Zyzomys",
     "variants": [
       {"written": "ˈzīzəˌmis", "ipa": "ˈzaɪ.zə.ˌmɪs", "audio_url": "mw_audio/z/synth_zyzomys.wav"}
+    ]
+  },
+  "à fond": {
+    "source": "https://www.merriam-webster.com/dictionary/%C3%A0%20fond",
+    "variants": [
+      {"written": "ä ˈfōⁿ", "ipa": "a fɔ̃", "audio_url": "mw_audio/a/synth_a-fond.wav", "renderer": "marytts"}
     ]
   }
 }
