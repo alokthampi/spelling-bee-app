@@ -67,7 +67,8 @@ function faceBeeFlyby() {
   const el = document.createElement("div");
   el.className = "face-bee-fly";
   el.setAttribute("aria-hidden", "true");
-  el.style.top = `${18 + Math.random() * 30}vh`;
+  const area = visibleArea(); // bee-buddy.js: above the keyboard
+  el.style.top = `${area.top + rand(0.08, 0.25) * area.height}px`;
   el.innerHTML = `<p class="fbf-speech"></p><div class="fbf-loop"><div class="gb-bob">${faceBeeSvg()}</div></div>`;
   el.querySelector(".fbf-speech").textContent = pickOne(FACE_BEE_LINES.right);
   document.body.append(el);
@@ -84,6 +85,7 @@ function faceBeeRaspberry() {
   el.className = Math.random() < 0.5 ? "face-bee-pop" : "face-bee-pop fbp-right"; // top-left or top-right
   el.setAttribute("aria-hidden", "true");
   el.innerHTML = `<div class="fbp-figure">${faceBeeSvg(photo)}</div><p class="fbp-speech"></p>`;
+  el.style.marginTop = `${visibleArea().top}px`;
   el.querySelector(".fbp-speech").textContent = pickOne(FACE_BEE_LINES.wrong[photo]);
   document.body.append(el);
   faceBeeRemoveLater(el, 4500);

@@ -618,9 +618,12 @@ function tickTimer() {
   const left = Math.max(0, timerDeadline - Date.now());
   timerRemaining = left;
   const seconds = Math.ceil(left / 1000);
-  practiceEl("practiceTimerText").textContent =
-    `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-  practiceEl("practiceTimerFill").style.width = `${(left / TIME_LIMIT_MS) * 100}%`;
+  if (seconds !== lastTickSecond) {
+    practiceEl("practiceTimerText").textContent =
+      `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+  }
+  // Slides instead of changing width, so the page isn't laid out again on every frame
+  practiceEl("practiceTimerFill").style.transform = `translateX(${(left / TIME_LIMIT_MS) * 100 - 100}%)`;
   const timer = practiceEl("practiceTimer");
   // Yellow once 30 seconds have passed, red once 60 have passed
   const elapsed = (TIME_LIMIT_MS - left) / 1000;
@@ -768,18 +771,11 @@ function renderPracticePicture(item) {
   img.src = item.image_url;
 }
 
-// Accents don't count, so "pinata" matches "piñata" (spoken bees never spell
-// them), and neither do spaces or hyphens: "acapella" and "a capella" match,
-// as do "selfsufficient", "self sufficient" and "self-sufficient"
+// Only letters (and digits) count: accents, spaces, hyphens, apostrophes and any
+// other punctuation can be left out or added. "pinata" matches "piñata",
+// "acapella" matches "a capella" and "tamoshanter" matches "tam-o'-shanter".
 function normalizeSpelling(text) {
-  return (text || "")
-    .trim()
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[‘’]/g, "'")
-    .replace(/[‐-—]/g, "-")
-    .replace(/[\s-]+/g, "");
+  return (text || "").toLowerCase().normalize("NFD").replace(/[^\p{L}\p{N}]|\p{Lm}/gu, "");
 }
 
 // `unsure`: checked with "Check, but not sure". Scored the same, and flagged to revise.
@@ -919,8 +915,8 @@ function recordPracticeResult(entry) {
   savePracticeSitting();
   buddyAnswer(entry);
 
-  renderWordList();
-  updateProgress();
+  // The Learning list isn't redrawn here: it's hidden, slow (thousands of rows),
+  // and switchTab() redraws it when Learning opens
   if (currentItem === item) renderWordCardStatus();
 }
 
@@ -1068,9 +1064,15 @@ function updatePracticeCounter() {
   practiceEl("tallyLeft").textContent = total - correct - wrong;
 }
 
+let practiceRows = []; // the rows on screen: { entry, key, row }
+
+// Only rows that changed are rebuilt: a test can have hundreds
 function renderPracticeList() {
   const list = practiceEl("practiceList");
-  list.innerHTML = "";
+  if (!practice || practiceRows.length !== practice.entries.length) {
+    list.innerHTML = "";
+    practiceRows = [];
+  }
 
   if (!practice) return; // start screen: the panel is hidden
 
@@ -1079,10 +1081,17 @@ function renderPracticeList() {
 
   let currentRow = null;
   practice.entries.forEach((entry, i) => {
+    const current = i === practice.index;
+    const key = [entry.status, entry.timedOut, entry.unsure, current].join();
+    const shown = practiceRows[i];
+    if (shown?.entry === entry && shown.key === key) {
+      if (current) currentRow = shown.row;
+      return;
+    }
     const row = document.createElement("div");
     row.className = "practice-item";
     if (entry.status) row.classList.add(entry.status);
-    if (i === practice.index) {
+    if (current) {
       row.classList.add("current");
       currentRow = row;
     }
@@ -1108,7 +1117,9 @@ function renderPracticeList() {
       if (practice.index === -1) return; // results screen: list is read-only
       showQuestion(i, !isAnswered(entry));
     };
-    list.appendChild(row);
+    if (shown) shown.row.replaceWith(row);
+    else list.appendChild(row);
+    practiceRows[i] = { entry, key, row };
   });
 
   // Keep the current word visible without scrolling the whole page
@@ -1236,6 +1247,7 @@ document.addEventListener("DOMContentLoaded", () => {
   practiceEl("practiceUnsureBtn").addEventListener("mousedown", event => event.preventDefault());
   // Enter after answering moves on (the Check button is hidden by then,
   // so don't rely on the form's implicit submit)
+  practiceEl("practiceInput").addEventListener("input", buddyStopShow);
   practiceEl("practiceInput").addEventListener("keydown", event => {
     if (event.key === "Enter" && event.target.readOnly) {
       event.preventDefault();

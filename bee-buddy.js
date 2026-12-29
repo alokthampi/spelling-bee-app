@@ -79,6 +79,11 @@ const BUDDY_LINES = {
     "That word is family! I'm so proud! 🥹", "Bzz! That word speaks my language!"]
 };
 
+// Six copies of a shape that fly out from the middle (`html` drawn at the figure's top)
+function buddyBurst(html) {
+  return [0, 60, 120, 180, 240, 300].map(a => `<g class="bbp-bit" style="--a:${a}deg">${html}</g>`).join("");
+}
+
 // Little tricks the bee does on a right (or wrong) answer, instead of the dance.
 // `fx` matches a .bee-buddy[data-fx] rule in index.html; ms = its animation length.
 const BUDDY_TRICKS = [
@@ -90,11 +95,59 @@ const BUDDY_TRICKS = [
   { fx: "twirl", ms: 1000, lines: ["Ballerina bee! 🩰", "Twirl twirl twirl!"] },
   { fx: "hophop", ms: 1100, lines: ["Hop! Hop! Hooray!", "Happy hops! 🐇"] },
   { fx: "peekaboo", ms: 1200, lines: ["Peekaboo! 👀", "Hiding from that word... it's gone? Yay!"] },
-  { fx: "jelly", ms: 1000, lines: ["I'm so happy I'm wobbly! 🍮", "Jelly bee! Wibble wobble!"] }
+  { fx: "jelly", ms: 1000, lines: ["I'm so happy I'm wobbly! 🍮", "Jelly bee! Wibble wobble!"] },
+  // These bring a prop, drawn behind (`back`) and/or in front of (`front`) the bee
+  { fx: "skate", ms: 2000, lines: ["Kickflip! 🛹", "Radical! I mean... correct!"],
+    front: `<path d="M8 55q4 4 9 4h30q5 0 9-4" fill="none" stroke="#ec4899" stroke-width="4" stroke-linecap="round"/>
+      <circle cx="20" cy="64" r="3.5" fill="#22d3ee" stroke="#155e75"/><circle cx="44" cy="64" r="3.5" fill="#22d3ee" stroke="#155e75"/>` },
+  { fx: "trampoline", ms: 2100, lines: ["Boing! Boing! FLIP!", "Who put a trampoline here? Best day ever!"],
+    front: `<path d="M8 58l-4 10M56 58l4 10" stroke="#475569" stroke-width="3" stroke-linecap="round"/>
+      <ellipse class="bbp-mat" cx="32" cy="58" rx="30" ry="5" fill="#3b82f6" stroke="#1e3a8a" stroke-width="2"/>` },
+  { fx: "rocket", ms: 2400, lines: ["3... 2... 1... BLAST OFF! 🚀", "To the moon! Back in a second!"],
+    back: `<g class="bbp-fly">
+        <path class="bbp-jet" d="M22 58q10 34 20 0z" fill="#f97316"/><path class="bbp-jet" d="M27 58q5 20 10 0z" fill="#fde047"/>
+        <path d="M12 40L-2 62l16-4zM52 40l14 22-16-4z" fill="#ef4444" stroke="#7f1d1d" stroke-width="1.5"/>
+        <path d="M32-22q24 24 20 80H12Q8 2 32-22z" fill="#e2e8f0" stroke="#475569" stroke-width="2"/>
+        <path d="M32-22q12 12 16 28H16q4-16 16-28z" fill="#ef4444" stroke="#7f1d1d" stroke-width="1.5"/></g>`,
+    front: `<g class="bbp-smoke" fill="#cbd5e1"><circle cx="10" cy="64" r="8"/><circle cx="24" cy="67" r="9"/><circle cx="40" cy="67" r="9"/><circle cx="54" cy="64" r="8"/></g>` },
+  { fx: "parachute", ms: 2500, lines: ["Special delivery: one happy bee! 🪂", "Look out below! Wheee!"],
+    back: `<g class="bbp-chute"><path d="M0-14L18 26M22-14l4 34M42-14l-4 34M64-14L46 26" stroke="#64748b" stroke-width="1.2"/>
+      <path d="M-2-13Q2-46 32-46T66-13q-6-6-11 0-6-6-12 0-5-6-11 0-6-6-11 0-6-6-12 0-5-6-11 0z" fill="#f43f5e" stroke="#881337" stroke-width="1.5"/>
+      <path d="M21-13Q20-36 32-46q12 10 11 33-5-6-11 0-6-6-11 0z" fill="#fde047"/></g>` },
+  { fx: "bubble", ms: 2300, lines: ["I'm in a bubble! Don't p— oh.", "Float... float... POP! 🫧"],
+    front: `<g class="bbp-bubble"><circle cx="32" cy="34" r="36" fill="#7dd3fc" fill-opacity="0.25" stroke="#38bdf8" stroke-width="2"/>
+        <path d="M8 24q5-14 18-17" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/><circle cx="55" cy="50" r="3" fill="#fff" fill-opacity="0.8"/></g>
+      ${buddyBurst(`<circle cx="32" cy="18" r="3" fill="#38bdf8"/>`)}` },
+  { fx: "hula", ms: 2000, lines: ["Hula hula hooray! 🌺", "Look, no wings!"],
+    back: `<g class="bbp-hoop"><path d="M-4 44a36 9 0 0 1 72 0" fill="none" stroke="#a855f7" stroke-width="4"/><path class="bbp-dash" d="M-4 44a36 9 0 0 1 72 0" fill="none" stroke="#fde047" stroke-width="4"/></g>`,
+    front: `<g class="bbp-hoop"><path d="M68 44a36 9 0 0 1-72 0" fill="none" stroke="#a855f7" stroke-width="4"/><path class="bbp-dash" d="M68 44a36 9 0 0 1-72 0" fill="none" stroke="#fde047" stroke-width="4"/></g>` },
+  { fx: "juggle", ms: 2400, lines: ["Juggling honey! What could go wrong? 🍯", "Ta-da! And I didn't drop one!"],
+    front: ["🍯", "🌼", "🍓"].map(e => `<text class="bbp-ball" x="-8" y="6" font-size="16">${e}</text>`).join("") },
+  { fx: "magic", ms: 2400, lines: ["Abra-ca-dabra! 🎩", "Now you see me... now you still see me!"],
+    front: `<g class="bbp-hat"><path d="M12 56L8 2h48l-4 54z" fill="#3b2a63" stroke="#1f1a24" stroke-width="2"/><path d="M11 42h42l-1 11H12z" fill="#fbbf24"/>
+        <ellipse cx="32" cy="57" rx="34" ry="6" fill="#3b2a63" stroke="#1f1a24" stroke-width="2"/></g>
+      ${buddyBurst(`<path d="M32 10l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="#facc15"/>`)}` },
+  { fx: "disco", ms: 2400, lines: ["Disco bee! 🕺", "Everybody do the buzz!"],
+    back: `<g class="bbp-lights"><path d="M32-20L-14 66H8z" fill="#f472b6"/><path d="M32-20L16 66h32z" fill="#60a5fa"/><path d="M32-20L56 66h22z" fill="#4ade80"/></g>
+      <g class="bbp-disco"><path d="M32-60v32" stroke="#94a3b8" stroke-width="1.5"/><circle cx="32" cy="-18" r="12" fill="#e2e8f0" stroke="#64748b" stroke-width="1.5"/>
+        <path d="M20-18h24M22-24h20M22-12h20M32-30q-9 12 0 24M32-30q9 12 0 24M32-30v24" fill="none" stroke="#64748b"/><path d="M25-25l4-2M35-14l3-2" stroke="#fff" stroke-width="3"/></g>` },
+  { fx: "lift", ms: 2400, lines: ["Hnnnng! These letters are HEAVY! 🏋️", "Strongest bee in the hive! 💪"],
+    front: `<g class="bbp-bar"><path d="M-6 52h76" stroke="#64748b" stroke-width="3" stroke-linecap="round"/>
+        <rect x="-6" y="40" width="7" height="24" rx="2.5" fill="#ef4444" stroke="#7f1d1d"/><rect x="63" y="40" width="7" height="24" rx="2.5" fill="#ef4444" stroke="#7f1d1d"/>
+        <rect x="2" y="44" width="5" height="16" rx="2" fill="#334155"/><rect x="57" y="44" width="5" height="16" rx="2" fill="#334155"/></g>` }
 ];
 const BUDDY_SPLAT = { fx: "splat", ms: 1100, lines: ["SPLAT! Who put a window there?", "I'm flat as a pancake! 🥞",
   "Ow! That word had a wall in it!", "I'm okay! The window is not. 🪟"] };
-const BUDDY_TRICK_CHANCE = 0.35;
+const BUDDY_TRICK_CHANCE = 0.5;
+
+// Tricks are dealt like shuffled cards, so none repeats until all have played.
+// The first hand is only the ones with a prop.
+let buddyTrickDeck = BUDDY_TRICKS.filter(t => t.back || t.front);
+
+function buddyNextTrick() {
+  if (!buddyTrickDeck.length) buddyTrickDeck = [...BUDDY_TRICKS];
+  return buddyTrickDeck.splice(Math.floor(Math.random() * buddyTrickDeck.length), 1)[0];
+}
 
 // Full-screen celebrations for long streaks (5 and 10 have their own looks)
 const BUDDY_STREAK_SCENES = {
@@ -173,7 +226,7 @@ function buddySetStage(stage) {
   if (buddyBody === stage.name) return;
   buddyBody = stage.name;
   const el = document.getElementById("beeBuddyFigure");
-  el.innerHTML = `${buddyBodySvg(stage)}${buddyFaceSvg()}`;
+  el.innerHTML = `<g class="bb-all">${buddyBodySvg(stage)}${buddyFaceSvg()}</g>`;
   document.getElementById("beeBuddy").dataset.stage = stage.body;
 }
 
@@ -194,6 +247,7 @@ function buddyStageIndex(count) {
 
 // Start screen: the bee as big as she's grown it, with a party at a new stage
 function buddyHome() {
+  buddyUndock();
   document.getElementById("beeBuddy").classList.remove("compact");
   buddyStreak = 0; // each test starts a fresh streak
   buddySetStreakLook("");
@@ -229,7 +283,66 @@ function buddyTimer(elapsed) {
   if (mood !== buddyMood && mood !== "idle") setBuddy(mood, buddyPick(mood));
 }
 
+// The part of the screen she can see, without the on-screen keyboard
+function visibleArea() {
+  const vv = window.visualViewport;
+  return vv ? { top: vv.offsetTop, left: vv.offsetLeft, width: vv.width, height: vv.height }
+    : { top: 0, left: 0, width: window.innerWidth, height: window.innerHeight };
+}
+
+// iPad: the keyboard takes half the screen and pushes the bee off the top. While
+// it reacts to an answer it moves into view at the top left: over the word list, or
+// (upright iPad, where the list is underneath) the top-left corner. Only its
+// `translate` changes, so nothing else on the page moves.
+const BUDDY_DOCK_MS = 3000;
+let buddyDockTimer = null;
+
+function buddyDock() {
+  const el = document.getElementById("beeBuddy");
+  buddyUndock();
+  if (beesOff || window.innerWidth < 700) return; // phones have no room beside the answer
+  const area = visibleArea();
+  const keyboardOpen = window.innerHeight - area.height > 150;
+  const list = document.getElementById("practiceListPanel").getBoundingClientRect();
+  const beside = list.width > 0 && list.right <= el.getBoundingClientRect().left;
+  const offTop = el.getBoundingClientRect().top < area.top + 10;
+  if (!offTop && !(keyboardOpen && beside)) return;
+  el.classList.add("bb-docked", beside ? "bb-dock-side" : "bb-dock-corner");
+  buddyPlaceDocked();
+  // Counted from when the bee is on screen: redrawing the lists comes first and can be slow
+  requestAnimationFrame(() => {
+    clearTimeout(buddyDockTimer);
+    buddyDockTimer = setTimeout(buddyUndock, BUDDY_DOCK_MS);
+  });
+}
+
+function buddyPlaceDocked() {
+  const el = document.getElementById("beeBuddy");
+  if (!el.classList.contains("bb-docked")) return;
+  const area = visibleArea();
+  const list = document.getElementById("practiceListPanel").getBoundingClientRect();
+  const side = el.classList.contains("bb-dock-side");
+  const x = side ? list.left + list.width / 2 : area.left + 60;
+  // At the top, and never lower than the answer box: she's typing there, so it's
+  // in view even when the iPad doesn't report the keyboard's height correctly
+  const input = document.getElementById("practiceInput").getBoundingClientRect();
+  const y = side ? Math.max(60, Math.min(area.top + 85, input.bottom - 84))
+    : Math.max(50, Math.min(area.top + 65, input.top - 40));
+  el.style.translate = "none";
+  const home = el.getBoundingClientRect();
+  // The figure is 44px and sits in the middle of the row's left end
+  el.style.translate = `${x - home.left - 22}px ${y - home.top - home.height / 2}px`;
+}
+
+function buddyUndock() {
+  const el = document.getElementById("beeBuddy");
+  clearTimeout(buddyDockTimer);
+  el.classList.remove("bb-docked", "bb-dock-side", "bb-dock-corner");
+  el.style.translate = "";
+}
+
 function buddyAnswer(entry) {
+  buddyDock();
   let faceLine = "";
   if (entry.status === "correct") {
     buddyStreak++;
@@ -253,9 +366,9 @@ function buddyAnswer(entry) {
       // Secret: a word with a bee (or bee things) in it
       setBuddy("happy", "");
       buddyTrick({ fx: "boing", ms: 900, lines: BUDDY_LINES.beeWord });
-    } else if (Math.random() < BUDDY_TRICK_CHANCE) {
+    } else if (!beesOff && Math.random() < BUDDY_TRICK_CHANCE) {
       setBuddy("happy", "");
-      buddyTrick(BUDDY_TRICKS[Math.floor(Math.random() * BUDDY_TRICKS.length)]);
+      buddyTrick(buddyNextTrick());
     } else setBuddy("happy", buddyPick("right"));
     if (n === 5 || n === 10 || show) buddyPop(1700); // the dance is 2 × 0.8s
     // A show plays its own sound (buddyFullScreen)
@@ -274,7 +387,7 @@ function buddyAnswer(entry) {
     }
     // Now and then the face bee blows a raspberry at the word (face-bee.js); otherwise maybe a splat
     const faced = !entry.timedOut && typeof faceBeeOnWrong === "function" && faceBeeOnWrong();
-    if (!faced && !entry.timedOut && Math.random() < 0.25) buddyTrick(BUDDY_SPLAT);
+    if (!beesOff && !faced && !entry.timedOut && Math.random() < 0.25) buddyTrick(BUDDY_SPLAT);
   }
   buddySetStreakLook(buddyStreak >= 10 ? "fire" : buddyStreak >= 5 ? "cool" : "");
 }
@@ -292,8 +405,41 @@ function buddySfx(name) {
   if (typeof sfx === "function") sfx(name);
 }
 
+// The 🐝 button on the Practice card: no bee movement anywhere, remembered on this device
+const BEES_OFF_KEY = "spellingBeeBeesOff";
+let beesOff = false;
+try { beesOff = localStorage.getItem(BEES_OFF_KEY) === "1"; } catch {}
+
+function renderBeeToggle() {
+  document.body.classList.toggle("bees-off", beesOff);
+  const btn = document.getElementById("beeToggle");
+  btn.setAttribute("aria-pressed", String(!beesOff));
+  btn.title = beesOff ? "Bee animations are off. Tap to turn them on" : "Bee animations are on. Tap to turn them off";
+}
+
+function toggleBees() {
+  beesOff = !beesOff;
+  try { localStorage.setItem(BEES_OFF_KEY, beesOff ? "1" : "0"); } catch {}
+  if (beesOff) buddyStopShow();
+  renderBeeToggle();
+  if (!beesOff) buddyTrick(buddyNextTrick()); // so she sees they're back
+}
+
+// Ends whatever is playing. Also on the first letter of an answer, so nothing
+// moves while she types.
+function buddyStopShow() {
+  const el = document.getElementById("beeBuddy");
+  clearTimeout(buddyFxTimer);
+  delete el.dataset.fx;
+  buddyClearProps();
+  el.classList.remove("bb-pop");
+  buddyUndock();
+  document.querySelectorAll(".fx-screen, .golden-bee, .face-bee-fly, .face-bee-pop").forEach(show => show.remove());
+  fxScreenOn = false;
+}
+
 function reducedMotion() {
-  return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  return beesOff || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 }
 
 // The buddy grows for `ms` so she notices something's happening, then shrinks
@@ -302,6 +448,7 @@ function reducedMotion() {
 let buddyPopTimer = null;
 
 function buddyPop(ms) {
+  if (beesOff) return;
   const el = document.getElementById("beeBuddy");
   el.classList.add("bb-pop");
   clearTimeout(buddyPopTimer);
@@ -326,7 +473,8 @@ function buddyGoldenBee() {
     const bee = document.createElement("div");
     bee.className = "golden-bee";
     bee.setAttribute("aria-hidden", "true");
-    bee.style.top = `${15 + Math.random() * 35}vh`;
+    const area = visibleArea();
+    bee.style.top = `${area.top + rand(0.1, 0.3) * area.height}px`;
     bee.innerHTML = `<div class="gb-bob"><svg viewBox="0 0 64 64">
       <circle cx="32" cy="34" r="30" fill="#fde68a" opacity="0.35"/>
       <g class="gb-wings"><ellipse cx="22" cy="16" rx="9" ry="13" fill="#fff" fill-opacity="0.85" transform="rotate(-25 22 16)"/>
@@ -382,6 +530,17 @@ function buddyCrownLetter(btn) {
 function buddyTrick(trick) {
   buddyFx(trick.fx, trick.ms, trick.lines[Math.floor(Math.random() * trick.lines.length)]);
   buddyPop(trick.ms);
+  if (!(trick.back || trick.front) || reducedMotion()) return;
+  const figure = document.getElementById("beeBuddyFigure");
+  figure.classList.add("bb-show");
+  if (trick.back) figure.insertAdjacentHTML("afterbegin", `<g class="bb-prop">${trick.back}</g>`);
+  if (trick.front) figure.insertAdjacentHTML("beforeend", `<g class="bb-prop">${trick.front}</g>`);
+}
+
+function buddyClearProps() {
+  const figure = document.getElementById("beeBuddyFigure");
+  figure.classList.remove("bb-show");
+  figure.querySelectorAll(".bb-prop").forEach(prop => prop.remove());
 }
 
 /* ---------------------------
@@ -493,13 +652,17 @@ function buddyFullScreen(scene, banner) {
   document.body.append(layer);
   fxScreenOn = true;
   buddySfx(scene);
-  setTimeout(() => { layer.remove(); fxScreenOn = false; }, ms + 100);
+  setTimeout(() => {
+    if (!layer.isConnected) return; // already stopped, and another may be on
+    layer.remove();
+    fxScreenOn = false;
+  }, ms + 100);
   return true;
 }
 
 /* ---------------------------
    Secrets: hidden surprises with no button or hint, for her to discover.
-   - Tap the speech bubble: the bee tells a joke
+   - Tap the speech bubble: the bee tells a joke and does a trick
    - Hold the bee for a second: it falls asleep (tap to wake it)
    - Tap the bee 25 times fast: a secret bee swarm
    - Spell a word with "bee", "buzz", "honey"... in it right: the bee notices
@@ -537,7 +700,7 @@ function buddySpecialDay(now = new Date()) {
 
 function buddyJoke(event) {
   event.preventDefault(); // keep the phone's keyboard open
-  buddyTrick({ fx: "boing", ms: 900, lines: [buddyPick("jokes")] });
+  buddyTrick({ ...buddyNextTrick(), lines: [buddyPick("jokes")] });
 }
 
 function buddyHoldStart() {
@@ -571,14 +734,19 @@ function buddySay(text) {
 }
 
 function buddyFx(fx, ms, line) {
+  if (beesOff) return buddySay(line);
   const el = document.getElementById("beeBuddy");
   delete el.dataset.fx;
+  buddyClearProps();
   void el.offsetWidth; // restart the animation on every tap
   el.dataset.fx = fx;
   buddySay(line);
   buddySfx(fx); // tricks, splat, tickle, dizzy, sleep
   clearTimeout(buddyFxTimer);
-  buddyFxTimer = setTimeout(() => delete el.dataset.fx, ms);
+  buddyFxTimer = setTimeout(() => {
+    delete el.dataset.fx;
+    buddyClearProps();
+  }, ms);
 }
 
 function buddyTickle() {
@@ -620,13 +788,20 @@ document.addEventListener("DOMContentLoaded", () => {
   figure.addEventListener("mousedown", event => event.preventDefault());
   for (const type of ["pointerup", "pointerleave", "pointercancel"]) figure.addEventListener(type, buddyHoldEnd);
   figure.addEventListener("contextmenu", event => event.preventDefault()); // a long press isn't a right-click
+  const toggle = document.getElementById("beeToggle");
+  toggle.addEventListener("mousedown", event => event.preventDefault());
+  toggle.addEventListener("click", toggleBees);
+  renderBeeToggle();
   const speech = document.getElementById("beeBuddySpeech");
   speech.addEventListener("pointerdown", buddyJoke);
   speech.addEventListener("mousedown", event => event.preventDefault());
   document.addEventListener("keydown", buddySecretKey);
+  for (const type of ["resize", "scroll"]) window.visualViewport?.addEventListener(type, buddyPlaceDocked);
+  window.addEventListener("scroll", buddyPlaceDocked, { passive: true });
 });
 
 function buddyResults(answered, pct) {
+  buddyUndock();
   document.getElementById("beeBuddy").classList.remove("compact");
   if (!answered) setBuddy("idle", buddyPick("ended"));
   else if (pct === 100) {

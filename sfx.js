@@ -25,6 +25,9 @@ function sfxContext() {
     if (!sfxCtx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
+      // iPad/iPhone: silent mode mutes Web Audio but not recordings, so the words
+      // were heard and the effects weren't. The 🔊 button is the way to mute these.
+      try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
       sfxCtx = new AC();
       sfxMaster = sfxCtx.createGain();
       sfxMaster.gain.value = SFX_VOLUME;
@@ -38,7 +41,8 @@ function sfxContext() {
 function sfxReady() {
   if (sfxMuted() || document.hidden || typeof activeTab === "undefined" || activeTab !== "practice") return null;
   const ctx = sfxContext();
-  if (ctx?.state === "suspended") ctx.resume().catch(() => {});
+  // Safari also has "interrupted" (another app, a call, the screen locking)
+  if (ctx && ctx.state !== "running") ctx.resume().catch(() => {});
   return ctx;
 }
 
@@ -179,6 +183,40 @@ const SFX = {
     tone(400, 0.85, 0.12, { vol: 0.35, path: [[0.08, 1300]] });
   },
   jelly() { tone(260, 0, 0.9, { vol: 0.3, vib: [11, 70] }); },
+  skate() {
+    noise(0, 0.8, { vol: 0.15, freq: 500, to: 900, q: 2, attack: 0.1 });
+    tone(300, 0.75, 0.3, { vol: 0.2, path: [[0.3, 900]] });
+    noise(1.35, 0.55, { vol: 0.2, freq: 900, to: 400, q: 2 });
+  },
+  trampoline() { [0, 0.7, 1.4].forEach((t, i) => tone(160 + i * 40, t, 0.5, { vol: 0.32, path: [[0.15, 450 + i * 150], [0.5, 250]], vib: [14, 25] })); },
+  rocket() {
+    noise(0, 1.3, { vol: 0.3, kind: "lowpass", freq: 250, to: 2500, attack: 0.3 });
+    tone(1200, 1.45, 0.8, { vol: 0.15, path: [[0.8, 250]] });
+    tone(110, 2.2, 0.15, { vol: 0.35, path: [[0.15, 60]] });
+  },
+  parachute() { tone(1100, 0, 2, { vol: 0.15, path: [[2, 330]], vib: [2, 40] }); tone(120, 2.1, 0.15, { vol: 0.3, path: [[0.15, 70]] }); },
+  bubble() {
+    for (let i = 0; i < 6; i++) tone(500 + i * 90, i * 0.24, 0.14, { vol: 0.15, path: [[0.12, 800 + i * 110]] });
+    tone(500, 1.6, 0.08, { vol: 0.4, path: [[0.06, 1800]] });
+  },
+  hula() { arp([72, 76, 79, 76, 74, 77, 81, 79], 0, 0.24, { type: "triangle", vol: 0.2, dur: 0.3, vib: [6, 6] }); },
+  juggle() { arp([79, 78, 77, 76, 77, 78, 79, 84, 79, 84, 88], 0, 0.2, { type: "square", vol: 0.05, dur: 0.15 }); },
+  magic() {
+    for (let i = 0; i < 6; i++) noise(0.5 + i * 0.15, 0.08, { vol: 0.15, freq: 1800 }); // drum roll
+    arp([84, 88, 91, 96, 100], 1.5, 0.07, { vol: 0.18, dur: 0.5 });
+  },
+  disco() {
+    for (let i = 0; i < 5; i++) {
+      tone(110, i * 0.45, 0.15, { vol: 0.35, path: [[0.12, 55]] });
+      noise(i * 0.45 + 0.22, 0.06, { vol: 0.1, kind: "highpass", freq: 6000 });
+      tone(midi([48, 51, 53, 51, 48][i]), i * 0.45 + 0.22, 0.18, { type: "triangle", vol: 0.25 });
+    }
+  },
+  lift() {
+    tone(130, 0.2, 0.9, { type: "sawtooth", vol: 0.08, path: [[0.9, 260]], vib: [18, 10] });
+    arp([72, 79, 84], 1.1, 0.08, { type: "triangle", vol: 0.25, dur: 0.4 });
+    noise(1.95, 0.25, { vol: 0.35, kind: "lowpass", freq: 500, to: 120 });
+  },
   splat() {
     noise(0, 0.3, { vol: 0.5, kind: "lowpass", freq: 1200, to: 200 });
     tone(140, 0, 0.3, { vol: 0.45, path: [[0.3, 45]] });
@@ -300,6 +338,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 });
 
-// Phones only let audio start during a tap or key press: wake the context then
-for (const type of ["pointerdown", "keydown"]) document.addEventListener(type, () => sfxReady(), { capture: true, passive: true });
+// Phones only let audio start during a tap or key press: wake the context then.
+// Safari counts the end of a tap, not the start.
+for (const type of ["pointerdown", "pointerup", "touchend", "click", "keydown"]) document.addEventListener(type, () => sfxReady(), { capture: true, passive: true });
 document.addEventListener("visibilitychange", () => { if (document.hidden) sfxHush(); });

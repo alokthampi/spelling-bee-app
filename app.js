@@ -401,8 +401,10 @@ function showServerPractice(scope, word, saved) {
   const before = item.practice.attempts;
   setWordPractice(item, unsentAttempts().filter(a => a.scope === scope && a.word === word).reduce(mergeAttempt, saved));
   if (item.practice.attempts === before) return;
-  renderWordList();
-  updateProgress();
+  if (activeTab !== "practice") { // redrawing would stall her typing; Learning redraws when opened
+    renderWordList();
+    updateProgress();
+  }
   if (currentItem === item) renderWordCardStatus();
 }
 
@@ -583,7 +585,7 @@ async function saveSitting(id, sitting) {
 // Bump ?v= whenever a word file changes so phones don't keep a cached copy
 const SCOPE_FILES = {
   school: "word_list_school.json?v=2026111002",
-  regional: "word_list_regional.json?v=2026112001"
+  regional: "word_list_regional.json?v=2026122901"
 };
 
 // School words the class is studying, shown as the "Class" scope.

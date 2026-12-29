@@ -156,7 +156,7 @@ function learnBeeVisit() {
 
 // Once a second: count time on the word, and send the bee when it's due
 function learnBeeTick() {
-  if (!learnBeeLearning()) { learnBeeLeave(true); return; }
+  if (!learnBeeLearning() || beesOff) { learnBeeLeave(true); return; }
   const item = typeof currentItem !== "undefined" ? currentItem : null;
   if (item !== lbItem) {
     learnBeeLeave(true);

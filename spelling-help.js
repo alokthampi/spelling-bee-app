@@ -10,8 +10,14 @@ function letterKey(ch) {
   return (ch || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 }
 
+// Spaces, hyphens, apostrophes...: the answer check ignores these too
+function isPunctuation(ch) {
+  return !/[\p{L}\p{N}]/u.test(ch) || /\p{Lm}/u.test(ch);
+}
+
 /* Line up `typed` against `word` letter by letter (the fewest changes, where
    two neighbouring letters swapped count as one change: "recieve").
+   Spaces and punctuation left out or added cost nothing and count as "same".
    Returns steps: { type: "same" | "wrong" | "missing" | "extra" | "swap", want, got } */
 function spellingDiff(word, typed) {
   const a = [...word];
@@ -21,10 +27,15 @@ function spellingDiff(word, typed) {
   const same = (i, j) => letterKey(a[i]) === letterKey(b[j]);
   const canSwap = (i, j) => i > 1 && j > 1 && same(i - 1, j - 2) && same(i - 2, j - 1) && !same(i - 1, j - 1);
 
-  const d = Array.from({ length: n + 1 }, (_, i) => Array.from({ length: m + 1 }, (_, j) => (i ? (j ? 0 : i) : j)));
+  const gapA = i => (isPunctuation(a[i - 1]) ? 0 : 1); // cost of leaving out / adding a character
+  const gapB = j => (isPunctuation(b[j - 1]) ? 0 : 1);
+
+  const d = Array.from({ length: n + 1 }, () => Array(m + 1).fill(0));
+  for (let i = 1; i <= n; i++) d[i][0] = d[i - 1][0] + gapA(i);
+  for (let j = 1; j <= m; j++) d[0][j] = d[0][j - 1] + gapB(j);
   for (let i = 1; i <= n; i++) {
     for (let j = 1; j <= m; j++) {
-      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (same(i - 1, j - 1) ? 0 : 1));
+      d[i][j] = Math.min(d[i - 1][j] + gapA(i), d[i][j - 1] + gapB(j), d[i - 1][j - 1] + (same(i - 1, j - 1) ? 0 : 1));
       if (canSwap(i, j)) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
     }
   }
@@ -35,6 +46,10 @@ function spellingDiff(word, typed) {
   while (i > 0 || j > 0) {
     if (i > 0 && j > 0 && same(i - 1, j - 1) && d[i][j] === d[i - 1][j - 1]) {
       steps.push({ type: "same", want: a[i - 1], got: b[j - 1] }); i--; j--;
+    } else if (i > 0 && !gapA(i) && d[i][j] === d[i - 1][j]) {
+      steps.push({ type: "same", want: a[i - 1], got: "" }); i--;
+    } else if (j > 0 && !gapB(j) && d[i][j] === d[i][j - 1]) {
+      steps.push({ type: "same", want: "", got: b[j - 1] }); j--;
     } else if (canSwap(i, j) && d[i][j] === d[i - 2][j - 2] + 1) {
       steps.push({ type: "swap", want: a[i - 2] + a[i - 1], got: b[j - 2] + b[j - 1] }); i -= 2; j -= 2;
     } else if (i > 0 && j > 0 && d[i][j] === d[i - 1][j - 1] + 1) {
