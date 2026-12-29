@@ -332,7 +332,7 @@ function renderDrill() {
   word.append(chars.slice(0, q.entry.start).join(""), gap, chars.slice(q.entry.end).join(""));
   const def = drillEl("p", "drill-def", q.entry.item.definition || "");
   const hear = drillButton("reset-btn drill-hear", "volume", "Hear it", () =>
-    playMWSequence(recordedPronunciations(q.entry.item), q.entry.item.word));
+    playWordPronunciations(q.entry.item));
 
   const options = drillEl("div", "drill-options");
   q.options.forEach(letters => {
@@ -516,7 +516,7 @@ function rootStudyWordCard(word, item) {
   audio.type = "button";
   audio.setAttribute("aria-label", `Hear ${word}`);
   audio.append(iconEl("volume"));
-  audio.addEventListener("click", () => playMWSequence(recordedPronunciations(item), word));
+  audio.addEventListener("click", () => playWordPronunciations(item));
   head.append(audio);
 
   const pronunciations = (item.pronunciations || []).filter(p => p.written)

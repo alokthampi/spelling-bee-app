@@ -25,7 +25,7 @@ function loadPracticeBee() {
 
 function applyModeDefaults(set) {
   document.querySelectorAll('input[name="practiceMode"]').forEach(input => {
-    input.checked = set === INITIAL_PRACTICE_SET ? input.defaultChecked : ["wrong", "pending"].includes(input.value);
+    input.checked = set === INITIAL_PRACTICE_SET ? input.defaultChecked : ["wrong", "pending", "unsure"].includes(input.value);
   });
 }
 
@@ -96,7 +96,7 @@ function practicePool() {
   );
 }
 
-const MODE_NAMES = { wrong: "Wrong", pending: "Not attempted", alwaysRight: "Always right", everWrong: "Ever spelled wrong", learned: "Completed in Learning" };
+const MODE_NAMES = { wrong: "Wrong", pending: "Not attempted", alwaysRight: "Always right", everWrong: "Ever spelled wrong", learned: "Completed in Learning", earlierWrong: "Wrong in earlier sets", unsure: "Not sure" };
 
 // Which practice groups to test: any mix of the MODE_NAMES keys. A locked
 // group stays ticked, so it's back in the test once it unlocks.
@@ -110,11 +110,15 @@ function selectedModes() {
 // "pending" are beeGroup. "learned" = completed in Learning (opened on the
 // card or practised in any set) and not practised yet in the picked set: once
 // it's spelled in a test there it moves to Always right or Ever spelled wrong
-// instead. All of these are for the set picked in the Practice set dropdown.
+// instead. "earlierWrong" = spelled wrong in any set before the picked one, until
+// it's spelled right (without "Not sure") in the picked one. "unsure" = marked
+// "Not sure" and not settled since. All of these are for the set picked in the Practice set dropdown.
 function wordsForModes(pool, modes) {
   return pool.filter(w =>
     modes.includes(beeGroup(w)) ||
     (modes.includes("wrong") && beeStatus(w) === "wrong") ||
+    (modes.includes("earlierWrong") && !spelledSurely(beeRecord(w)) && wrongInEarlierSets(w, practiceBee)) ||
+    (modes.includes("unsure") && isUnsure(w, practiceBee)) ||
     // Completed the same way the Learning tab counts it: opened on the card or
     // practised in any set (the main record has every set's attempts), and
     // not practised yet in the picked set
@@ -286,13 +290,26 @@ function showPracticeStart() {
     pending: wordsForModes(pool, ["pending"]).length,
     alwaysRight: wordsForModes(pool, ["alwaysRight"]).length,
     everWrong: wordsForModes(pool, ["everWrong"]).length,
-    learned: wordsForModes(pool, ["learned"]).length
+    learned: wordsForModes(pool, ["learned"]).length,
+    earlierWrong: wordsForModes(pool, ["earlierWrong"]).length,
+    unsure: wordsForModes(pool, ["unsure"]).length
   };
   practiceEl("modeCountWrong").textContent = counts.wrong;
   practiceEl("modeCountPending").textContent = counts.pending;
   practiceEl("modeCountAlwaysRight").textContent = counts.alwaysRight;
   practiceEl("modeCountEverWrong").textContent = counts.everWrong;
   practiceEl("modeCountLearned").textContent = counts.learned;
+  practiceEl("modeCountUnsure").textContent = counts.unsure;
+  // Foundations has no earlier sets. Shows "41 of 58" once some are cleared.
+  const earlierInput = document.querySelector('input[name="practiceMode"][value="earlierWrong"]');
+  const earlierNames = earlierSets(practiceBee).map(practiceSetName).join(" + ");
+  const earlierTotal = pool.filter(w => wrongInEarlierSets(w, practiceBee)).length;
+  earlierInput.disabled = !earlierNames;
+  earlierInput.closest(".mode-option").hidden = !earlierNames;
+  earlierInput.closest(".mode-option").title = `Ever spelled wrong in ${earlierNames}, until spelled right in ${practiceSetTitle(practiceBee)}`;
+  practiceEl("practiceEarlierHint").hidden = !earlierNames;
+  practiceEl("modeCountEarlierWrong").textContent =
+    counts.earlierWrong === earlierTotal ? earlierTotal : `${counts.earlierWrong} of ${earlierTotal}`;
   // Foundations asks the speller to learn words before testing them.
   const setUnlocked = practiceBee !== INITIAL_PRACTICE_SET;
   pendingModeInput().disabled = !setUnlocked;
@@ -430,7 +447,8 @@ function practiceSnapshot() {
       word: e.item.word,
       status: e.status,
       typed: e.typed,
-      timedOut: e.timedOut
+      timedOut: e.timedOut,
+      unsure: Boolean(e.unsure)
     }))
   };
 }
@@ -465,7 +483,7 @@ function resumeSavedPractice(id) {
   const entries = saved.entries
     .map(e => ({ ...e, item: byKey.get(`${e.scope}|${e.word}`) }))
     .filter(e => e.item) // a word since removed from its list is dropped
-    .map(e => ({ item: e.item, status: e.status, typed: e.typed || "", timedOut: Boolean(e.timedOut) }));
+    .map(e => ({ item: e.item, status: e.status, typed: e.typed || "", timedOut: Boolean(e.timedOut), unsure: Boolean(e.unsure) }));
   if (!entries.length) {
     discardSavedPractice(id, false);
     return;
@@ -724,6 +742,7 @@ function showQuestion(index, autoplay) {
     input.classList.remove("is-correct", "is-wrong");
     practiceEl("practiceFeedback").hidden = true;
     practiceEl("practiceCheckBtn").hidden = false;
+    practiceEl("practiceUnsureBtn").hidden = false;
     practiceEl("practiceNextBtn").hidden = true;
     startTimer();
   }
@@ -763,7 +782,8 @@ function normalizeSpelling(text) {
     .replace(/[\s-]+/g, "");
 }
 
-function checkPracticeAnswer() {
+// `unsure`: checked with "Check, but not sure". Scored the same, and flagged to revise.
+function checkPracticeAnswer(unsure = false) {
   const entry = currentEntry();
   if (!entry || isAnswered(entry)) {
     nextPracticeWord();
@@ -779,6 +799,7 @@ function checkPracticeAnswer() {
 
   stopTimer();
   entry.typed = typed;
+  entry.unsure = unsure;
   // The list's other spellings count too ("fertiliser", "brasier")
   entry.status = acceptedSpellings(entry.item).some(s => normalizeSpelling(s) === normalizeSpelling(typed))
     ? "correct" : "wrong";
@@ -836,6 +857,12 @@ function showAnswerState(entry) {
     also.append(...studyListSpellingNodes(entry.item));
     feedback.querySelector(".fb-word").closest("div").after(also);
   }
+  if (entry.unsure) {
+    const note = document.createElement("div");
+    note.className = "fb-unsure";
+    setIconText(note, "question", "Saved to your Not sure words");
+    feedback.append(note);
+  }
   // Only after answering, so the page can't give the spelling away
   const mw = document.createElement("button");
   mw.type = "button";
@@ -848,6 +875,7 @@ function showAnswerState(entry) {
   feedback.hidden = false;
 
   practiceEl("practiceCheckBtn").hidden = true;
+  practiceEl("practiceUnsureBtn").hidden = true;
   const next = practiceEl("practiceNextBtn");
   next.hidden = false;
   next.textContent = nextUnansweredIndex() === -1 ? "See results →" : "Next word →";
@@ -863,6 +891,13 @@ function addAttempt(p, entry, at) {
   p.days = [...(p.days || []), dayNumber(new Date(at))];
   // Every attempt in order, oldest first: "c" = correct, "w" = wrong
   p.history = (p.history || "") + (entry.status === "correct" ? "c" : "w");
+  // "Not sure" stays on until the word is spelled right without it
+  if (entry.unsure) {
+    p.unsure = true;
+    if (entry.status === "correct") p.unsureCorrect = (p.unsureCorrect || 0) + 1;
+  } else if (entry.status === "correct" && p.unsure) {
+    p.unsure = false;
+  }
   // The last few misspellings. Not when time ran out: whatever was
   // half-typed then isn't really an answer.
   if (entry.status === "wrong" && !entry.timedOut && entry.typed) {
@@ -875,12 +910,10 @@ function recordPracticeResult(entry) {
   const item = entry.item;
   const at = new Date().toISOString();
   const set = practice.bee;
-  const record = { ...emptyPractice(), ...item.practiceSets[set] };
-  addAttempt(record, entry, at);
-  item.practiceSets[set] = record;
-  addAttempt(item.practiceActivity, entry, at);
-  item.practice = combinedPractice(item.legacyPractice, item.practiceActivity);
-  saveWord(item, { practiceActivity: { ...item.practiceActivity }, practiceSets: { [set]: record } });
+  saveAttempt(item, {
+    scope: item._scope, word: item.word, set, status: entry.status, typed: entry.typed, timedOut: entry.timedOut,
+    unsure: Boolean(entry.unsure), at
+  });
   persistSavedTest();
   practice.sitting.words++;
   savePracticeSitting();
@@ -907,6 +940,10 @@ function nextPracticeWord() {
   else showQuestion(next, true);
 }
 
+function needsAnotherTry(entry) {
+  return entry.status === "wrong" || Boolean(entry.unsure);
+}
+
 function finishPractice() {
   stopTimer();
   pauseActiveClock();
@@ -928,15 +965,19 @@ function finishPractice() {
   practiceEl("practiceDoneScore").textContent = `${correct} / ${answered}`;
   const unanswered = total - answered;
   const timedOut = practice.entries.filter(e => e.timedOut).length;
+  const unsure = practice.entries.filter(e => e.unsure).length;
+  const again = practice.entries.filter(needsAnotherTry).length;
   practiceEl("practiceDoneText").textContent =
     `${pct}% correct` +
-    (wrong ? ` · ${wrong} to practice again` : "") +
+    (unsure ? ` · ${unsure} not sure` : "") +
+    (again ? ` · ${again} to practice again` : "") +
     (timedOut ? ` · ${timedOut} ran out of time` : "") +
     (unanswered ? ` · ${unanswered} not answered` : "");
 
   const retry = practiceEl("practiceRetryBtn");
-  retry.hidden = !wrong;
-  setIconText(retry, "repeat", `Practice ${wrong} missed word${wrong === 1 ? "" : "s"}`);
+  retry.hidden = !again;
+  const kind = !unsure ? "missed" : !wrong ? "not sure" : "missed or not sure";
+  setIconText(retry, "repeat", `Practice ${again} ${kind} word${again === 1 ? "" : "s"}`);
 
   if (answered && !practice.saved) {
     practice.saved = true;
@@ -954,7 +995,8 @@ function finishPractice() {
       total,
       correct,
       wrong,
-      timedOut
+      timedOut,
+      unsure
     });
   }
 
@@ -1054,6 +1096,7 @@ function renderPracticeList() {
       const word = document.createElement("span");
       word.textContent = entry.item.word;
       if (entry.timedOut) word.append(iconEl("clock")); // ran out of time
+      if (entry.unsure) word.append(iconEl("question"));
       row.appendChild(word);
     } else {
       const blank = document.createElement("span");
@@ -1177,7 +1220,7 @@ document.addEventListener("DOMContentLoaded", () => {
     showPracticeStart();
   });
   practiceEl("practiceRetryBtn").addEventListener("click", () => {
-    const missed = practice.entries.filter(e => e.status === "wrong").map(e => e.item);
+    const missed = practice.entries.filter(needsAnotherTry).map(e => e.item);
     startPractice(missed, "wrong", `${practice.label} · Retry`, practiceSetOf(practice.bee));
   });
   practiceEl("practiceEndBtn").addEventListener("click", finishPractice);
@@ -1188,6 +1231,9 @@ document.addEventListener("DOMContentLoaded", () => {
     event.preventDefault();
     checkPracticeAnswer();
   });
+  practiceEl("practiceUnsureBtn").addEventListener("click", () => checkPracticeAnswer(true));
+  // Keep focus in the answer box, so Enter still moves on to the next word
+  practiceEl("practiceUnsureBtn").addEventListener("mousedown", event => event.preventDefault());
   // Enter after answering moves on (the Check button is hidden by then,
   // so don't rely on the form's implicit submit)
   practiceEl("practiceInput").addEventListener("keydown", event => {

@@ -1773,7 +1773,17 @@
       cursor: not-allowed;
     }
 
-    .practice-form { display: flex; gap: 8px; }
+    .practice-form { display: flex; flex-wrap: wrap; gap: 8px; }
+    /* Beside Check, in blue. On phones the answer box takes its own row above both. */
+    .primary-btn.practice-unsure-btn { background: #7fb2f0; color: #10151f; box-shadow: none; }
+    .primary-btn.practice-unsure-btn:hover { background: #9cc5f6; }
+    .primary-btn.practice-unsure-btn:active { background: #6398d8; }
+    @media (max-width: 600px) {
+      .practice-form .practice-input { flex: 1 0 100%; }
+      .practice-form .primary-btn { flex: 1 1 auto; }
+    }
+    .fb-unsure { margin-top: 8px; font-weight: 600; color: var(--accent-hover); }
+    .history-unsure { color: var(--accent-hover); }
 
     .practice-input {
       flex: 1;
@@ -2119,14 +2129,10 @@
     }
     .letter-btn.active .letter-grade { box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5); }
     .mode-picker { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-    .mode-option.mode-learned { grid-column: 1 / -1; }
-    @media (min-width: 480px) {
-      .mode-picker { grid-template-columns: repeat(3, 1fr); }
-      .mode-option.mode-learned { grid-column: auto; }
-    }
-    @media (min-width: 700px) { .mode-picker { grid-template-columns: repeat(5, 1fr); } }
+    @media (min-width: 480px) { .mode-picker { grid-template-columns: repeat(3, 1fr); } } /* six groups show in every set */
     .mode-option.mode-learned .mode-count { color: var(--accent); }
-    .mode-option.mode-ever-wrong .mode-count { color: var(--warning); }
+    .mode-option.mode-ever-wrong .mode-count, .mode-option.mode-earlier-wrong .mode-count { color: var(--warning); }
+    .mode-option.mode-unsure .mode-count { color: var(--accent); }
     .mode-option {
       position: relative;
       display: flex;
@@ -2582,6 +2588,7 @@
   <symbol id="i-hourglass" viewBox="0 0 24 24"><path d="M6.5 3h11M6.5 21h11M7.5 3c0 5 9 6 9 9s-9 4-9 9M16.5 3c0 5-9 6-9 9s9 4 9 9"/></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
   <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.4v.1"/></symbol>
+  <symbol id="i-question" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.3 9.5a2.8 2.8 0 1 1 4 2.6c-.9.4-1.3 1-1.3 2M12 16.9v.1"/></symbol>
   <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12 20 3M16.5 6.5 19 9M14 9.5l2 2"/></symbol>
   <symbol id="i-unlock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7a4 4 0 0 1 7.6-1.7"/></symbol>
   <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
@@ -2745,6 +2752,7 @@
           <div class="select-group-label">Practice</div>
           <label class="multi-select-option"><input type="checkbox" value="practice-ever-wrong" />Ever spelled wrong</label>
           <label class="multi-select-option"><input type="checkbox" value="practice-always-right" />Always right</label>
+          <label class="multi-select-option"><input type="checkbox" value="practice-unsure" />Not sure</label>
           <label class="multi-select-option"><input type="checkbox" value="practice-pending" />Not practiced</label>
           <button type="button" class="filter-default-btn"></button>
         </div>
@@ -3019,6 +3027,18 @@
               <span class="mode-name"><svg class="ic" aria-hidden="true"><use href="#i-x-circle"/></svg>Wrong</span>
               <span class="mode-count" id="modeCountWrong"></span>
             </label>
+            <label class="mode-option mode-earlier-wrong" title="Ever spelled wrong in an earlier set" hidden>
+              <input type="checkbox" name="practiceMode" value="earlierWrong" />
+              <span class="mode-check" aria-hidden="true"></span>
+              <span class="mode-name"><svg class="ic" aria-hidden="true"><use href="#i-repeat"/></svg>Wrong in earlier sets</span>
+              <span class="mode-count" id="modeCountEarlierWrong"></span>
+            </label>
+            <label class="mode-option mode-unsure" title="Marked “Not sure” in a test, until spelled right without it">
+              <input type="checkbox" name="practiceMode" value="unsure" checked />
+              <span class="mode-check" aria-hidden="true"></span>
+              <span class="mode-name"><svg class="ic" aria-hidden="true"><use href="#i-question"/></svg>Not sure</span>
+              <span class="mode-count" id="modeCountUnsure"></span>
+            </label>
             <!-- Locked: words must be learned before they're tested (tapping it explains why) -->
             <label class="mode-option mode-pending disabled" title="Finish the learning first">
               <input type="checkbox" name="practiceMode" value="pending" disabled />
@@ -3058,7 +3078,7 @@
               <button type="button" class="link-btn" id="parentCancelBtn">Cancel</button>
             </form>
           </dialog>
-          <p class="practice-hint mode-hint">Tap to include or leave out a group. <span id="practiceLearnedHint">Completed in Learning = opened on the Learning card or practised in any set, and not practised yet in Foundations. It unlocks at 50 words.</span> Ever spelled wrong = wrong in any attempt in the picked set, even if right since.</p>
+          <p class="practice-hint mode-hint">Tap to include or leave out a group. <span id="practiceLearnedHint">Completed in Learning = opened on the Learning card or practised in any set, and not practised yet in Foundations. It unlocks at 50 words.</span> Ever spelled wrong = wrong in any attempt in the picked set, even if right since. <span id="practiceEarlierHint" hidden>Wrong in earlier sets = ever spelled wrong in the sets before this one; a word clears once it's spelled right here.</span> Not sure = you marked it in a test; it clears when you spell it right without Not sure.</p>
           <p class="practice-hint" id="lockOffNote" hidden><svg class="ic" aria-hidden="true"><use href="#i-unlock"/></svg>50-word lock is off for the next test. <button type="button" class="link-btn" id="lockOnBtn">Turn it back on</button></p>
           <label class="correction-toggle" for="practiceShuffle">
             <input id="practiceShuffle" type="checkbox" checked />
@@ -3142,6 +3162,7 @@
               aria-label="Type the spelling"
             />
             <button type="submit" class="primary-btn" id="practiceCheckBtn">Check</button>
+            <button type="button" class="primary-btn practice-unsure-btn" id="practiceUnsureBtn" title="Checks your spelling and saves the word to revise later"><svg class="ic" aria-hidden="true"><use href="#i-question"/></svg>Check, but not sure</button>
           </form>
 
           <div id="practiceFeedback" class="practice-feedback" hidden aria-live="polite"></div>
@@ -3379,7 +3400,7 @@
 
 <!-- Bump ?v= on every release so phones fetch the new code instead of a cached copy -->
 <script src="spelling-help.js?v=2026111905"></script>
-<script src="app.js?v=2026121301"></script>
+<script src="app.js?v=2026122904"></script>
 <script src="sfx.js?v=2026120203"></script>
 <script src="bee-buddy.js?v=2026111105"></script>
 <script>
@@ -3408,8 +3429,8 @@
 </script>
 <script src="face-bee.js?v=2026111102"></script>
 <script src="learn-bee.js?v=2026111104"></script>
-<script src="practice.js?v=2026120207"></script>
-<script src="practice-results.js?v=2026120203"></script>
-<script src="patterns.js?v=2026120204"></script>
+<script src="practice.js?v=2026122903"></script>
+<script src="practice-results.js?v=2026122901"></script>
+<script src="patterns.js?v=2026122901"></script>
 </body>
 </html>
