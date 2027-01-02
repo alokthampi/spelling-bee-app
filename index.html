@@ -2771,6 +2771,18 @@
       .champion-welcome[open], .champion-scene *, .champion-scene .gb-wings { animation: none; }
     }
   </style>
+  <style>
+    /* Signed out: only the login screen shows */
+    html.locked body > :not(#loginDialog) { display: none !important; }
+  </style>
+  <script>
+    // Locked until Firebase says this device is signed in (Firebase setup, at the
+    // bottom). A device that signed in before opens straight away. This only hides
+    // the page: firestore.rules is what protects the progress.
+    try {
+      if (localStorage.getItem("spellingBeeSignedIn") !== "1") document.documentElement.classList.add("locked");
+    } catch { document.documentElement.classList.add("locked"); }
+  </script>
 </head>
 
 <body>
@@ -2812,6 +2824,16 @@
   <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
   <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H4.5a3.5 3.5 0 0 0 3.8 4M16 6h3.5a3.5 3.5 0 0 1-3.8 4M12 13v4M9 20.5h6M10 17h4v3.5h-4z"/></symbol>
 </svg>
+<dialog id="loginDialog" class="learn-first-dialog" aria-labelledby="loginTitle">
+  <h3 id="loginTitle"><svg class="ic" aria-hidden="true"><use href="#i-key"/></svg>Spelling Bee Practice</h3>
+  <p>Enter the family password. This device will stay signed in.</p>
+  <form id="loginForm" class="learn-first-actions">
+    <input type="email" autocomplete="username" value="family@spellingbee.example" readonly hidden />
+    <input id="loginPassword" class="practice-input" type="password" autocomplete="current-password" required aria-label="Family password" placeholder="Password" />
+    <p id="loginError" class="parent-error" role="alert" hidden></p>
+    <button type="submit" class="primary-btn" id="loginBtn">Sign in</button>
+  </form>
+</dialog>
 <dialog id="championWelcome" class="champion-welcome" aria-labelledby="championTitle" aria-describedby="championMessage">
   <div class="champion-scene" aria-hidden="true">
     <svg class="champion-halo" viewBox="0 0 340 190">
@@ -3549,6 +3571,9 @@
   import {
     initializeFirestore, persistentLocalCache, persistentMultipleTabManager
   } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+  import {
+    initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, onAuthStateChanged, signInWithEmailAndPassword
+  } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 
   // The live site (GitHub Pages, built from main) uses the real project.
   // Anywhere else (localhost, opening the file, other hosts) uses the dev
@@ -3581,6 +3606,8 @@
   } else {
     if (!isProd) console.info("Using dev Firebase project:", firebaseConfig.projectId);
     window.firebaseApp = initializeApp(firebaseConfig);
+    // Before Firestore, so its requests wait for the sign-in and carry it
+    watchLogin(initializeAuth(firebaseApp, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] }));
     // Long polling instead of the default streaming connection, which can
     // stall on iPhone/iPad Safari and leave the app without saved progress.
     // Saves are kept on this device (IndexedDB) until Firestore confirms them,
@@ -3598,6 +3625,46 @@
       window.dbPersistent = false;
     }
   }
+
+  /* One family account, so the screen only asks for its password. Firebase keeps
+     the device signed in. The address isn't a real mailbox; firestore.rules
+     only lets this account in. */
+  function watchLogin(auth) {
+    const signedInKey = "spellingBeeSignedIn";
+    const dialog = document.getElementById("loginDialog");
+    const password = document.getElementById("loginPassword");
+    const error = document.getElementById("loginError");
+    const button = document.getElementById("loginBtn");
+    dialog.addEventListener("cancel", event => event.preventDefault()); // Esc
+
+    onAuthStateChanged(auth, user => {
+      document.documentElement.classList.toggle("locked", !user);
+      try {
+        if (user) localStorage.setItem(signedInKey, "1");
+        else localStorage.removeItem(signedInKey);
+      } catch {}
+      if (!user && !dialog.open) dialog.showModal();
+    });
+
+    document.getElementById("loginForm").addEventListener("submit", async event => {
+      event.preventDefault();
+      button.disabled = true;
+      error.hidden = true;
+      try {
+        await signInWithEmailAndPassword(auth, "family@spellingbee.example", password.value);
+        location.reload(); // start again, now with access to the saved progress
+      } catch (err) {
+        console.warn("Could not sign in:", err);
+        error.textContent = {
+          "auth/network-request-failed": "No connection. Check the internet and try again.",
+          "auth/too-many-requests": "Too many tries. Wait a few minutes and try again."
+        }[err.code] || (/invalid|wrong|not-found/.test(err.code) ? "That's not the right password." : `Couldn't sign in (${err.code || err.message}).`);
+        error.hidden = false;
+        button.disabled = false;
+        password.select();
+      }
+    });
+  }
 </script>
 
 <!-- Bump ?v= on every release so phones fetch the new code instead of a cached copy -->
@@ -3613,6 +3680,7 @@
   (() => {
     const hideKey = "spelling-bee:hide-champion-welcome";
     try { if (localStorage.getItem(hideKey) === "1") return; } catch {}
+    if (document.documentElement.classList.contains("locked")) return; // after signing in
 
     const welcome = document.getElementById("championWelcome");
     if (typeof welcome.showModal !== "function") return;
