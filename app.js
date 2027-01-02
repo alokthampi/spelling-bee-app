@@ -48,6 +48,18 @@ function loadAmericanVoice() {
 
 if (synth) synth.onvoiceschanged = loadAmericanVoice;
 
+// iPad/iPhone Safari blocks the device voice after a page load until something
+// is spoken directly from a tap. After a word's recording it isn't (the tap is
+// over by then), so the first tap anywhere says a silent nothing to unblock it.
+function unlockDeviceVoice(event) {
+  if (!event.isTrusted) return; // a click made by script doesn't count as a tap
+  document.removeEventListener("click", unlockDeviceVoice, true);
+  const silent = new SpeechSynthesisUtterance(" ");
+  silent.volume = 0;
+  synth.speak(silent);
+}
+if (synth) document.addEventListener("click", unlockDeviceVoice, true);
+
 /* ---------------------------
    Firestore helpers
 --------------------------- */
@@ -734,9 +746,15 @@ function spelledSurely(p) {
   return p.correct > (p.unsureCorrect || 0);
 }
 
+// Spelled wrong in any test of the set, whatever happened since. Start over
+// clears the counts but keeps `everWrong`.
+function everWrong(p) {
+  return p.wrong > 0 || p.everWrong === true;
+}
+
 // Spelled wrong in any earlier set, whatever happened since
 function wrongInEarlierSets(w, set) {
-  return earlierSets(set).some(s => practiceRecord(w, s).wrong > 0);
+  return earlierSets(set).some(s => everWrong(practiceRecord(w, s)));
 }
 
 // Marked "Not sure" and not spelled surely since: in this set, or carried over
@@ -754,7 +772,8 @@ function isUnsure(w, set) {
    results). `recordFor(word)` gives the new record, or null to clear it.
    One write per progress slice. Firestore merges maps key by key, so keys the
    old record had and the new one hasn't are deleted explicitly. Starting over
-   or restoring Foundations replaces its original history in that set. */
+   or restoring Foundations replaces its original history in that set.
+   Ever spelled wrong and Not sure cover every test, so they're carried over. */
 async function replacePracticeRecords(set, items, recordFor) {
   set = practiceSetOf(set);
   if (!set) return;
@@ -768,6 +787,9 @@ async function replacePracticeRecords(set, items, recordFor) {
   items.forEach(item => {
     const old = item.practiceSets[set];
     const next = { ...emptyPractice(), ...recordFor(item) };
+    const before = practiceRecord(item, set);
+    if (everWrong(before)) next.everWrong = true;
+    if (before.unsure) next.unsure = true;
     if (set === INITIAL_PRACTICE_SET) next.replacesLegacy = true;
     item.practiceSets[set] = next;
     item._touched = true;
@@ -932,10 +954,10 @@ function practiceStatus(item) {
 }
 
 // Every word is in exactly one of these: "everWrong" = wrong in any attempt,
-// even if right since; "alwaysRight" = practiced and never wrong; "pending" =
-// never practiced
+// even if right since or started over; "alwaysRight" = practiced and never
+// wrong; "pending" = never practiced
 function practiceGroup(item, p = item.practice) {
-  if (p.wrong > 0) return "everWrong";
+  if (everWrong(p)) return "everWrong";
   return p.attempts > 0 ? "alwaysRight" : "pending";
 }
 
@@ -1560,7 +1582,7 @@ function matchesResultFilter(w, filter) {
     case "practice-ever-wrong": return practiceGroup(w, learningPractice(w)) === "everWrong";
     case "practice-always-right": return practiceGroup(w, learningPractice(w)) === "alwaysRight";
     case "practice-unsure": return learningPractice(w).unsure === true;
-    case "practice-pending": return practiceGroup(w, learningPractice(w)) === "pending";
+    case "practice-pending": return !learningPractice(w).attempts;
     case "correction": return w.markedForCorrection;
     default: return true;
   }
@@ -2542,7 +2564,8 @@ function firstAttemptResult(p) {
 
 function practiceCounts(list) {
   const counts = {
-    total: list.length, alwaysRight: 0, everWrong: 0, pending: 0, // practiceGroup
+    total: list.length, alwaysRight: 0, everWrong: 0, // practiceGroup
+    pending: 0, // not attempted (since Start over; may also be in everWrong)
     unsure: 0, // marked "Not sure"
     stillWrong: 0, // ever wrong and wrong on the latest attempt
     attempts: 0, correctAttempts: 0, wrongAttempts: 0,
@@ -2550,7 +2573,8 @@ function practiceCounts(list) {
   };
   list.forEach(w => {
     const p = w.practice;
-    counts[practiceGroup(w)]++;
+    if (!p.attempts) counts.pending++;
+    if (practiceGroup(w) !== "pending") counts[practiceGroup(w)]++;
     if (p.unsure) counts.unsure++;
     if (practiceStatus(w) === "wrong") counts.stillWrong++;
     counts.attempts += p.attempts;
@@ -2762,13 +2786,13 @@ function renderStats() {
 
   // ---- Practice ----
   const pc = practiceCounts(practiceWords);
-  const practicedCount = pc.alwaysRight + pc.everWrong;
+  const practicedCount = pc.total - pc.pending;
   const scopeCount = showLearning ? pc.total : practicedCount;
   const accuracy = pc.attempts ? Math.round((pc.correctAttempts / pc.attempts) * 100) : 0;
   const practiceSegments = c => [
     { count: c.alwaysRight, cls: "seg-correct", label: "Always right" },
     { count: c.everWrong, cls: "seg-wrong", label: "Ever spelled wrong" },
-    { count: c.pending, cls: "seg-empty", label: "Not attempted" }
+    { count: c.total - c.alwaysRight - c.everWrong, cls: "seg-empty", label: "Not attempted" }
   ];
   const practiceRows = levels.map(level => {
     const c = practiceCounts(practiceWords.filter(w => w.difficulty === level));
