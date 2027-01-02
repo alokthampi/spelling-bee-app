@@ -50,7 +50,7 @@ function beeStatus(w) {
 
 function beeGroup(w) {
   const p = beeRecord(w);
-  if (p.wrong > 0) return "everWrong";
+  if (everWrong(p)) return "everWrong";
   return p.attempts > 0 ? "alwaysRight" : "pending";
 }
 
@@ -107,7 +107,8 @@ function selectedModes() {
 
 // Groups combine: a word is in the test if it's in any picked group.
 // "wrong" = wrong on the latest attempt. "alwaysRight" / "everWrong" /
-// "pending" are beeGroup. "learned" = completed in Learning (opened on the
+// "pending" are beeGroup, except that after Start over a word can be both
+// "pending" and "everWrong". "learned" = completed in Learning (opened on the
 // card or practised in any set) and not practised yet in the picked set: once
 // it's spelled in a test there it moves to Always right or Ever spelled wrong
 // instead. "earlierWrong" = spelled wrong in any set before the picked one, until
@@ -116,6 +117,7 @@ function selectedModes() {
 function wordsForModes(pool, modes) {
   return pool.filter(w =>
     modes.includes(beeGroup(w)) ||
+    (modes.includes("pending") && !beeRecord(w).attempts) ||
     (modes.includes("wrong") && beeStatus(w) === "wrong") ||
     (modes.includes("earlierWrong") && !spelledSurely(beeRecord(w)) && wrongInEarlierSets(w, practiceBee)) ||
     (modes.includes("unsure") && isUnsure(w, practiceBee)) ||

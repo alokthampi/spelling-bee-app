@@ -1,7 +1,8 @@
 /* ---------------------------
    Practice tab: Start over and Saved results, for the picked practice set.
    Start over clears one set's results (its word records, its tests and its
-   unfinished saved tests); Learning and the other sets are kept. Before
+   unfinished saved tests); Learning, the other sets, and which words were ever
+   spelled wrong or are still marked "Not sure" in the set are kept. Before
    clearing, the results can be saved under a name and restored later, to
    compare one round of practice with another.
    Uses globals from app.js and practice.js (practiceBee, replacePracticeRecords…).
@@ -232,7 +233,7 @@ async function startOverPracticeSet() {
   const what = [plural(practised.length, "word") + " practised", plural(tests.length, "test")];
   if (savedTests.length) what.push(plural(savedTests.length, "unfinished saved test"));
   if (!confirm(`This clears all ${setName} results: ${what.join(", ")}.\n\n` +
-    `Learning progress, activity totals and other practice sets are kept.\n\nContinue?`)) return;
+    `Learning progress, activity totals, other practice sets, and this set's Ever spelled wrong and Not sure lists are kept.\n\nContinue?`)) return;
 
   const choice = await askToSaveFirst({
     title: `Save the ${setName} results first?`,

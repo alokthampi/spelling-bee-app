@@ -692,7 +692,7 @@ function buddySpecialDay(now = new Date()) {
   if (days[md]) {
     setBuddy("idle", days[md]);
     if (md === "4-1") buddyFx("upside", 60000, days[md]);
-    if (md === "1-1" || md === "5-20") buddyFullScreen("party", md === "1-1" ? "HAPPY NEW YEAR!" : "WORLD BEE DAY!");
+    if (md === "5-20") buddyFullScreen("party", "WORLD BEE DAY!");
   } else if (hour >= 21 || hour < 5) {
     setBuddy("idle", pickOne(["Yawn... it's past MY bedtime! 🌙", "Late-night spelling? Bee-sides, I'm a night owl. 🦉"]));
   } else setBuddy("idle", "");

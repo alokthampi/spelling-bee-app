@@ -1,0 +1,21 @@
+rules_version = '2';
+
+// Only the family account (the login screen in index.html) can read or change
+// progress. The GitHub Actions scripts use admin keys, which skip these rules.
+// Nothing here means no access, so any other collection is closed.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isFamily() {
+      return request.auth != null && request.auth.token.email == 'family@spellingbee.example';
+    }
+
+    match /progress/{doc} {
+      allow read, write: if isFamily();
+    }
+
+    // Just the live script versions; open pages watch it to update themselves
+    match /meta/version {
+      allow read: if true;
+    }
+  }
+}
